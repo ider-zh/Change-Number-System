@@ -107,7 +107,7 @@ export function FixtureNumberPage() {
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <Input value={draftSearch} onChange={event => setDraftSearch(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') applyFilter(); }} placeholder="搜索编号、项目或申请人" />
+                  <Input value={draftSearch} onChange={event => setDraftSearch(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') applyFilter(); }} placeholder="搜索编号、文档名称、项目或申请人" />
                   <select value={draftType} onChange={event => setDraftType(event.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-sky-500 focus:ring-1 focus:ring-sky-500">
                     <option value="">全部类别</option>
                     {TYPES.map(type => <option key={type} value={type}>{TYPE_NAMES[type]} · {type}</option>)}
@@ -122,13 +122,15 @@ export function FixtureNumberPage() {
                       <thead className="bg-muted text-xs md:text-sm"><tr>
                         <th className="px-3.5 py-3 font-semibold whitespace-nowrap">申请人</th>
                         <th className="px-3.5 py-3 font-semibold whitespace-nowrap">工装编号</th>
+                        <th className="px-3.5 py-3 font-semibold whitespace-nowrap">文档名称</th>
                         <th className="px-3.5 py-3 font-semibold whitespace-nowrap">种类名称</th>
                       </tr></thead>
                       <tbody className="text-xs md:text-sm">
-                        {records.length === 0 ? <tr><td colSpan={3} className="px-3.5 py-8 text-center text-muted-foreground">暂无记录</td></tr> : records.map(record =>
+                        {records.length === 0 ? <tr><td colSpan={4} className="px-3.5 py-8 text-center text-muted-foreground">暂无记录</td></tr> : records.map(record =>
                           <tr key={record.id} className="border-b align-top hover:bg-muted/50">
                             <td className="px-3.5 py-3 whitespace-nowrap text-slate-700"><div>{record.applicant_name}</div><div className="mt-1 text-[10px] text-slate-400">{formatBeijingTime(record.created_at)}</div></td>
                             <td className="px-3.5 py-3 font-medium text-slate-800 font-mono">{record.numbers.map(number => <div key={number} className="whitespace-nowrap select-all">{number}</div>)}<span className="text-[10px] font-sans text-sky-700">{record.quantity} 个编号</span></td>
+                            <td className="px-3.5 py-3 text-slate-700">{record.document_name || '-'}</td>
                             <td className="px-3.5 py-3 text-slate-600">{record.label || '-'}</td>
                           </tr>)}
                       </tbody>

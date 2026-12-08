@@ -24,9 +24,12 @@ describe('工装治具取号表单', () => {
     vi.mocked(fixtureAPI.issue).mockResolvedValue({ data: { base_number: 'FT-QCI-01', numbers: ['FT-QCI-01-01', 'FT-QCI-01-02'] } });
   });
 
+  const fillDocumentName = () => fireEvent.change(screen.getByPlaceholderText('请输入文档名称'), { target: { value: '定位治具装配图' } });
+
   it('多套申请会自动启用数量流水号并展示所有结果', async () => {
     render(<FixtureNumberForm />);
     fireEvent.change(screen.getByPlaceholderText('请输入姓名'), { target: { value: '张三' } });
+    fillDocumentName();
     await waitFor(() => expect(projectAPI.getAll).toHaveBeenCalledWith('approved,pending'));
     fireEvent.click(screen.getByRole('button', { name: '请选择项目代号' }));
     fireEvent.click(await screen.findByRole('button', { name: /QCI-ABC.*平台项目/ }));
@@ -44,6 +47,7 @@ describe('工装治具取号表单', () => {
   it('全新种类未选择项目代号时不能提交', async () => {
     render(<FixtureNumberForm />);
     fireEvent.change(screen.getByPlaceholderText('请输入姓名'), { target: { value: '张三' } });
+    fillDocumentName();
     fireEvent.click(screen.getByRole('button', { name: '完成验证' }));
     fireEvent.click(screen.getByRole('button', { name: /提交申请/ }));
     expect(await screen.findByRole('alert')).toHaveTextContent('请选择项目代号');
@@ -54,6 +58,7 @@ describe('工装治具取号表单', () => {
     vi.mocked(fixtureAPI.issue).mockResolvedValue({ data: { base_number: 'TL-02', numbers: ['TL-02-01'] } });
     render(<FixtureNumberForm />);
     fireEvent.change(screen.getByPlaceholderText('请输入姓名'), { target: { value: '张三' } });
+    fillDocumentName();
     await waitFor(() => expect(projectAPI.getAll).toHaveBeenCalledWith('approved,pending'));
     fireEvent.click(screen.getByRole('button', { name: '请选择项目代号' }));
     fireEvent.click(await screen.findByRole('button', { name: /QCI-ABC.*平台项目/ }));
@@ -102,6 +107,7 @@ describe('工装治具取号表单', () => {
     render(<FixtureNumberForm />);
     fireEvent.click(screen.getByRole('button', { name: '复刻种类' }));
     fireEvent.change(screen.getByPlaceholderText('请输入姓名'), { target: { value: '张三' } });
+    fillDocumentName();
     expect(screen.queryByLabelText('类型代码')).not.toBeInTheDocument();
     expect(screen.queryByText('项目代号')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('特殊类别，不需要选择项目代号')).not.toBeInTheDocument();
@@ -118,5 +124,27 @@ describe('工装治具取号表单', () => {
     expect(vi.mocked(fixtureAPI.issue).mock.calls[0][0]).not.toHaveProperty('project_code');
     expect(vi.mocked(fixtureAPI.issue).mock.calls[0][0]).not.toHaveProperty('omit_type_separator');
     expect(await screen.findByText('AM-QCI-03-07')).toBeInTheDocument();
+  });
+
+  it('发现相似名称后可确认继续取号，复用原人机验证', async () => {
+    vi.mocked(fixtureAPI.issue).mockRejectedValueOnce({
+      success: false,
+      message: '系统中已存在类似文档名称，请确认是否仍要取号',
+      error: { conflict: true, matches: [{ document_name: '定位治具装配图', full_number: 'QTD-QCI-0001' }] },
+    });
+    render(<FixtureNumberForm />);
+    fireEvent.change(screen.getByPlaceholderText('请输入姓名'), { target: { value: '张三' } });
+    fireEvent.change(screen.getByPlaceholderText('请输入文档名称'), { target: { value: '定位治具装配图纸' } });
+    fireEvent.click(screen.getByLabelText('特殊类别，不需要选择项目代号'));
+    fireEvent.click(screen.getByRole('button', { name: '完成验证' }));
+    fireEvent.click(screen.getByRole('button', { name: /提交申请/ }));
+
+    expect(await screen.findByRole('dialog', { name: '发现相似文档名称' })).toHaveTextContent('QTD-QCI-0001');
+    fireEvent.click(screen.getByRole('button', { name: '仍要取号' }));
+    await waitFor(() => expect(fixtureAPI.issue).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(fixtureAPI.issue).mock.calls[1][0]).toMatchObject({
+      document_name: '定位治具装配图纸', capToken: 'test-token', confirmDuplicate: true,
+    });
+    expect(await screen.findByText('FT-QCI-01-02')).toBeInTheDocument();
   });
 });

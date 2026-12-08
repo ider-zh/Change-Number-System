@@ -54,6 +54,7 @@ function listKinds(db, search = '') {
 
 function issueNumbers(db, input) {
   const applicant = typeof input.applicant_name === 'string' ? input.applicant_name.trim() : '';
+  const documentName = typeof input.document_name === 'string' ? input.document_name.trim() : '';
   if (!applicant || applicant.length > 100) throw new FixtureInputError('请填写 1–100 字的申请人姓名');
 
   const quantity = input.quantity;
@@ -134,8 +135,8 @@ function issueNumbers(db, input) {
             ? serialFromNumber(row.full_number) : null).filter(value => value !== null),
         quantity, '该种类的数量流水号已用完')
       : [];
-    const request = db.prepare('INSERT INTO fixture_requests (kind_id, applicant_name, quantity) VALUES (?, ?, ?)')
-      .run(kind.id, applicant, quantity);
+    const request = db.prepare('INSERT INTO fixture_requests (kind_id, applicant_name, document_name, quantity) VALUES (?, ?, ?, ?)')
+      .run(kind.id, applicant, documentName, quantity);
     const requestId = Number(request.lastInsertRowid);
     const insert = db.prepare('INSERT INTO fixture_numbers (kind_id, request_id, quantity_serial, full_number, applicant_name) VALUES (?, ?, ?, ?, ?)');
     const numbers = [];
@@ -173,16 +174,16 @@ function listRequests(db, query = {}, includeNumberEntries = false) {
   }
   if (query.search) {
     const keyword = String(query.search).trim().slice(0, 60);
-    clauses.push(`(r.applicant_name LIKE ? OR k.base_number LIKE ? OR k.project_code LIKE ? OR k.label LIKE ?
+    clauses.push(`(r.applicant_name LIKE ? OR r.document_name LIKE ? OR k.base_number LIKE ? OR k.project_code LIKE ? OR k.label LIKE ?
       OR EXISTS (SELECT 1 FROM fixture_numbers n WHERE n.request_id = r.id AND n.deleted_at IS NULL AND n.full_number LIKE ?))`);
-    params.push(...Array(5).fill(`%${keyword}%`));
+    params.push(...Array(6).fill(`%${keyword}%`));
   }
   clauses.push('EXISTS (SELECT 1 FROM fixture_numbers n WHERE n.request_id = r.id AND n.deleted_at IS NULL)');
   const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
   const from = `FROM fixture_requests r JOIN fixture_kinds k ON k.id = r.kind_id ${where}`;
   const total = db.prepare(`SELECT COUNT(*) AS count ${from}`).get(...params).count;
   const rows = db.prepare(`
-    SELECT r.id, r.applicant_name, r.created_at,
+    SELECT r.id, r.applicant_name, r.document_name, r.created_at,
       k.type_code, k.project_code, k.base_number, k.label,
       (SELECT COUNT(*) FROM fixture_numbers n WHERE n.request_id = r.id AND n.deleted_at IS NULL) AS quantity,
       (SELECT GROUP_CONCAT(full_number, char(10)) FROM
@@ -225,7 +226,7 @@ function getRequestStats(db) {
 
 function exportRequestsCSV(db) {
   const rows = db.prepare(`
-    SELECT r.id, r.applicant_name, r.created_at,
+    SELECT r.id, r.applicant_name, r.document_name, r.created_at,
       k.type_code, k.project_code, k.base_number, k.label,
       (SELECT COUNT(*) FROM fixture_numbers n WHERE n.request_id = r.id AND n.deleted_at IS NULL) AS quantity,
       (SELECT GROUP_CONCAT(full_number, '; ') FROM
@@ -234,7 +235,7 @@ function exportRequestsCSV(db) {
     WHERE EXISTS (SELECT 1 FROM fixture_numbers n WHERE n.request_id = r.id AND n.deleted_at IS NULL)
     ORDER BY r.id DESC
   `).all();
-  const headers = ['申请ID', '申请人', '类型代码', '项目代号', '种类编号', '种类名称', '申请数量', '发放编号', '申请时间'];
+  const headers = ['申请ID', '申请人', '文档名称', '类型代码', '项目代号', '种类编号', '种类名称', '申请数量', '发放编号', '申请时间'];
   const escapeCell = value => {
     const text = String(value ?? '');
     // 避免 Excel 将用户输入的申请人或种类名称作为公式执行。
@@ -242,7 +243,7 @@ function exportRequestsCSV(db) {
     return `"${safe.replace(/"/g, '""')}"`;
   };
   return '\uFEFF' + [headers, ...rows.map(row => [
-    row.id, row.applicant_name, row.type_code, row.project_code, row.base_number,
+    row.id, row.applicant_name, row.document_name, row.type_code, row.project_code, row.base_number,
     row.label, row.quantity, row.numbers_text || '', row.created_at,
   ])].map(row => row.map(escapeCell).join(',')).join('\n');
 }
@@ -253,18 +254,20 @@ function deleteFixtureNumber(db, id, adminName) {
   return db.transaction(() => {
     const number = db.prepare(`
       SELECT n.id, n.request_id, n.kind_id, n.full_number, n.applicant_name, n.created_at,
+        COALESCE(r.document_name, '') AS document_name,
         k.base_number, k.type_code, k.project_code, k.label
       FROM fixture_numbers n JOIN fixture_kinds k ON k.id = n.kind_id
+      LEFT JOIN fixture_requests r ON r.id = n.request_id
       WHERE n.id = ? AND n.deleted_at IS NULL
     `).get(numberId);
     if (!number) throw new FixtureInputError('编号不存在或已删除', 404);
     db.prepare(`
       INSERT INTO fixture_number_deletion_log
         (number_id, request_id, full_number, base_number, type_code, project_code,
-         kind_label, applicant_name, issued_at, deleted_by)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         kind_label, applicant_name, document_name, issued_at, deleted_by)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(number.id, number.request_id, number.full_number, number.base_number,
-      number.type_code, number.project_code, number.label, number.applicant_name,
+      number.type_code, number.project_code, number.label, number.applicant_name, number.document_name,
       number.created_at, adminName || 'admin');
     db.prepare('DELETE FROM fixture_numbers WHERE id = ?').run(numberId);
     if (number.request_id) {

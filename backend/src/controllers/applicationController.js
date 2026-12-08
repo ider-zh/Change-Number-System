@@ -2,6 +2,7 @@ const { getDatabase } = require('../db/connection');
 const { successResponse, errorResponse } = require('../middlewares/response');
 const { getClientIP } = require('../utils/ip');
 const { normalizeQualitySystemCode } = require('../utils/qualitySystemCode');
+const { CONFLICT_MESSAGE, findSimilarDocumentNames } = require('../utils/documentNameConflict');
 
 // 取号冷却时间（秒），管理员可配置
 let COOLDOWN_SECONDS = 10;
@@ -138,7 +139,8 @@ function formatSerialNumberLegacy(serial, numberType, projectCode) {
  */
 async function createApplication(req, res) {
   try {
-    const { applicant_name, document_name = '', project_code = '', number_type, category, applicant_type, capToken, source_number } = req.body;
+    const { applicant_name, document_name: rawDocumentName = '', project_code = '', number_type, category, applicant_type, capToken, source_number } = req.body;
+    const document_name = typeof rawDocumentName === 'string' ? rawDocumentName.trim() : '';
 
     if (!applicant_name) {
       return errorResponse(res, 400, '申请人不能为空');
@@ -336,17 +338,10 @@ async function createApplication(req, res) {
       }
     }
 
-    // ===== 同名文件查重（同一项目 + 同类别 + 相同文档名称，忽略大小写）=====
-    if (!forceCreate && category && document_name.trim()) {
-      const dup = db.prepare(
-        'SELECT id, full_number, document_name FROM applications WHERE project_code = ? AND category = ? AND LOWER(document_name) = LOWER(?)'
-      ).get(finalProjectCode, finalCategory, document_name.trim());
-      if (dup) {
-        return errorResponse(res, 409, '当前项目已存在同名文件', {
-          conflict: true,
-          existing: { full_number: dup.full_number, document_name: dup.document_name },
-        });
-      }
+    // 发号前检查系统内的技术文件与工装申请，用户确认后可继续。
+    if (!forceCreate && category && document_name) {
+      const matches = findSimilarDocumentNames(db, document_name);
+      if (matches.length) return errorResponse(res, 409, CONFLICT_MESSAGE, { conflict: true, matches });
     }
 
     // 人机验证（如果提供了 capToken）——置于查重之后，确保冲突提示不会消耗验证码

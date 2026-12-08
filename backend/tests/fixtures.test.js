@@ -23,7 +23,7 @@ describe('工装治具取号', () => {
   test('全新种类按申请数量发放，已有种类从历史最大数量流水号继续', async () => {
     const first = await request(app).post('/api/fixtures/issue').send({
       mode: 'new', applicant_name: '张三', type_code: 'FT', project_code: 'QCI-ABC',
-      label: '定位治具', quantity: 3, capToken: 'valid-token',
+      label: '定位治具', quantity: 3, document_name: '编号规则测试', confirmDuplicate: true, capToken: 'valid-token',
     });
     expect(first.status).toBe(200);
     expect(first.body.data.numbers).toEqual(['FT-QCI-01-01', 'FT-QCI-01-02', 'FT-QCI-01-03']);
@@ -36,7 +36,7 @@ describe('工装治具取号', () => {
 
     const next = await request(app).post('/api/fixtures/issue').send({
       mode: 'existing', applicant_name: '李四', base_number: 'ft-qci-01',
-      quantity: 2, capToken: 'valid-token',
+      quantity: 2, document_name: '编号规则测试', confirmDuplicate: true, capToken: 'valid-token',
     });
     expect(next.status).toBe(200);
     expect(next.body.data.numbers).toEqual(['FT-QCI-01-04', 'FT-QCI-01-05']);
@@ -64,14 +64,14 @@ describe('工装治具取号', () => {
   test('项目列表中的长代号和数字可以取号并继续领取数量流水', async () => {
     const first = await request(app).post('/api/fixtures/issue').send({
       mode: 'new', applicant_name: '张三', type_code: 'FT', project_code: 'QCIPLAT9-ABC',
-      quantity: 1, capToken: 'valid-token',
+      quantity: 1, document_name: '编号规则测试', confirmDuplicate: true, capToken: 'valid-token',
     });
     expect(first.status).toBe(200);
     expect(first.body.data.numbers).toEqual(['FT-QCIPLAT9-01-01']);
 
     const continuation = await request(app).post('/api/fixtures/issue').send({
       mode: 'existing', applicant_name: '李四', base_number: 'FT-QCIPLAT9-01',
-      quantity: 1, capToken: 'valid-token',
+      quantity: 1, document_name: '编号规则测试', confirmDuplicate: true, capToken: 'valid-token',
     });
     expect(continuation.status).toBe(200);
     expect(continuation.body.data.numbers).toEqual(['FT-QCIPLAT9-01-02']);
@@ -80,7 +80,7 @@ describe('工装治具取号', () => {
   test('省略项目代号后按类型分配种类流水，已有种类可继续发号', async () => {
     const first = await request(app).post('/api/fixtures/issue').send({
       mode: 'new', applicant_name: '张三', type_code: 'TL', omit_type_separator: true,
-      quantity: 1, capToken: 'valid-token',
+      quantity: 1, document_name: '编号规则测试', confirmDuplicate: true, capToken: 'valid-token',
     });
     expect(first.status).toBe(200);
     expect(first.body.data.numbers).toEqual(['TL-01-01']);
@@ -88,7 +88,7 @@ describe('工装治具取号', () => {
     issueNumbers(db, { mode: 'new', applicant_name: '甲', type_code: 'TL', project_code: 'QCI', quantity: 1 });
     const second = await request(app).post('/api/fixtures/issue').send({
       mode: 'new', applicant_name: '李四', type_code: 'TL', project_code: '',
-      omit_type_separator: true, quantity: 2, capToken: 'valid-token',
+      omit_type_separator: true, quantity: 2, document_name: '编号规则测试', confirmDuplicate: true, capToken: 'valid-token',
     });
     expect(second.status).toBe(200);
     expect(second.body.data.numbers).toEqual(['TL-02-01', 'TL-02-02']);
@@ -96,7 +96,7 @@ describe('工装治具取号', () => {
 
     const continuation = await request(app).post('/api/fixtures/issue').send({
       mode: 'existing', applicant_name: '王五', base_number: 'tl-02',
-      quantity: 1, capToken: 'valid-token',
+      quantity: 1, document_name: '编号规则测试', confirmDuplicate: true, capToken: 'valid-token',
     });
     expect(continuation.status).toBe(200);
     expect(continuation.body.data.numbers).toEqual(['TL-02-03']);
@@ -127,14 +127,14 @@ describe('工装治具取号', () => {
     issueNumbers(db, { mode: 'new', applicant_name: '甲', type_code: 'TL', project_code: 'CM', quantity: 9 });
     const existing = await request(app).post('/api/fixtures/issue').send({
       mode: 'replica', applicant_name: '乙',
-      base_number: 'tl-cm-01', quantity: 2, capToken: 'valid-token',
+      base_number: 'tl-cm-01', quantity: 2, document_name: '编号规则测试', confirmDuplicate: true, capToken: 'valid-token',
     });
     expect(existing.status).toBe(200);
     expect(existing.body.data.numbers).toEqual(['TL-CM-01-10', 'TL-CM-01-11']);
 
     const missing = await request(app).post('/api/fixtures/issue').send({
       mode: 'replica', applicant_name: '丙',
-      base_number: 'TL-CM-03', quantity: 5, capToken: 'valid-token',
+      base_number: 'TL-CM-03', quantity: 5, document_name: '编号规则测试', confirmDuplicate: true, capToken: 'valid-token',
     });
     expect(missing.status).toBe(404);
     expect(missing.body.message).toContain('请从“全新种类”界面取号');
@@ -175,7 +175,7 @@ describe('工装治具取号', () => {
   });
 
   test('无效种类、非法数量和流水号耗尽均不会留下半批编号', async () => {
-    const missing = await request(app).post('/api/fixtures/issue').send({ mode: 'existing', applicant_name: 'A', base_number: 'FT-QCI-01', quantity: 1, capToken: 'valid-token' });
+    const missing = await request(app).post('/api/fixtures/issue').send({ mode: 'existing', applicant_name: 'A', base_number: 'FT-QCI-01', quantity: 1, document_name: '编号规则测试', confirmDuplicate: true, capToken: 'valid-token' });
     expect(missing.status).toBe(404);
     expect(() => issueNumbers(db, { mode: 'new', applicant_name: 'A', type_code: 'FT', project_code: 'QCI', quantity: 2, include_quantity: false })).toThrow('多套工装');
 
@@ -186,7 +186,7 @@ describe('工装治具取号', () => {
   });
 
   test('取号接口要求有效人机验证', async () => {
-    const payload = { mode: 'new', applicant_name: 'A', type_code: 'FT', project_code: 'QCI', quantity: 1 };
+    const payload = { mode: 'new', applicant_name: 'A', document_name: '验证码测试', type_code: 'FT', project_code: 'QCI', quantity: 1 };
     expect((await request(app).post('/api/fixtures/issue').send(payload)).status).toBe(400);
     expect((await request(app).post('/api/fixtures/issue').send({ ...payload, capToken: 'invalid' })).status).toBe(400);
     expect(db.prepare('SELECT COUNT(*) AS count FROM fixture_kinds').get().count).toBe(0);

@@ -153,6 +153,7 @@ export interface FixtureKind {
 export interface FixtureRequest {
   id: number;
   applicant_name: string;
+  document_name: string;
   quantity: number;
   created_at: string;
   type_code: 'FT' | 'AM' | 'TL';
@@ -198,6 +199,7 @@ export const fixtureAPI = {
   issue: (data: {
     mode: 'new' | 'replica' | 'existing';
     applicant_name: string;
+    document_name: string;
     quantity: number;
     type_code?: string;
     project_code?: string;
@@ -206,6 +208,7 @@ export const fixtureAPI = {
     include_quantity?: boolean;
     omit_type_separator?: boolean;
     capToken: string;
+    confirmDuplicate?: boolean;
   }) => api.post('/fixtures/issue', data),
 };
 

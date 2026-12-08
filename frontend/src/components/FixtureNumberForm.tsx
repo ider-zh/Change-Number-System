@@ -6,6 +6,7 @@ import { FilterableProjectSelector } from './FilterableProjectSelector';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Input } from './ui/input';
 import { formatBeijingTime } from '../utils/timezone';
+import { getDocumentNameConflict, type SimilarDocument } from '../utils/documentNameConflict';
 
 interface Props {
   onApplicationSubmitted?: () => void;
@@ -17,6 +18,7 @@ const TYPE_NAMES = { FT: '工装治具', AM: '辅助物料', TL: '工具' } as c
 export function FixtureNumberForm({ onApplicationSubmitted }: Props) {
   const [mode, setMode] = useState<Mode>('new');
   const [applicant, setApplicant] = useState('');
+  const [documentName, setDocumentName] = useState('');
   const [typeCode, setTypeCode] = useState('FT');
   const [replicaBaseNumber, setReplicaBaseNumber] = useState('');
   const [projectCode, setProjectCode] = useState('');
@@ -35,6 +37,8 @@ export function FixtureNumberForm({ onApplicationSubmitted }: Props) {
   const [error, setError] = useState('');
   const [numbers, setNumbers] = useState<string[]>([]);
   const [copied, setCopied] = useState(false);
+  const [dupMatches, setDupMatches] = useState<SimilarDocument[] | null>(null);
+  const [pendingPayload, setPendingPayload] = useState<Parameters<typeof fixtureAPI.issue>[0] | null>(null);
 
   useEffect(() => {
     const cached = localStorage.getItem('userInfo');
@@ -70,41 +74,58 @@ export function FixtureNumberForm({ onApplicationSubmitted }: Props) {
     return () => { active = false; window.clearTimeout(timer); };
   }, [mode, search]);
 
+  const submitIssue = async (payload: Parameters<typeof fixtureAPI.issue>[0]) => {
+    setSubmitting(true);
+    setError('');
+    setNumbers([]);
+    try {
+      const response = await fixtureAPI.issue(payload);
+      const data = (response as { data: { base_number: string; numbers: string[] } }).data;
+      setNumbers(data.numbers);
+      setDocumentName('');
+      setCapToken(null);
+      setCapKey(value => value + 1);
+      setSearch('');
+      setCopied(false);
+      setDupMatches(null);
+      setPendingPayload(null);
+      onApplicationSubmitted?.();
+    } catch (cause: unknown) {
+      const matches = getDocumentNameConflict(cause);
+      if (matches) {
+        setDupMatches(matches);
+        setPendingPayload(payload);
+      } else {
+        setError(cause && typeof cause === 'object' && 'message' in cause ? String(cause.message) : '取号失败');
+        setCapToken(null);
+        setCapKey(value => value + 1);
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (mode === 'existing') return;
     setError('');
     setNumbers([]);
+    if (!documentName.trim()) { setError('请填写文档名称'); return; }
     if (mode === 'new' && !specialCategory && !projectCode) { setError('请选择项目代号'); return; }
     if (mode === 'replica' && !replicaBaseNumber.trim()) { setError('请输入复刻的种类编号'); return; }
     if (!capToken) { setError('请完成人机验证'); return; }
-    setSubmitting(true);
-    try {
-      localStorage.setItem('userInfo', JSON.stringify({ name: applicant.trim() }));
-      const response = await fixtureAPI.issue({
-        mode,
-        applicant_name: applicant.trim(),
-        quantity,
-        ...(mode === 'new'
-          ? { type_code: typeCode, project_code: specialCategory ? '' : projectCode, label, omit_type_separator: specialCategory }
-          : { base_number: replicaBaseNumber.trim().toUpperCase() }),
-        include_quantity: mode === 'replica' || quantity > 1 || includeQuantity,
-        capToken,
-      });
-      const data = (response as { data: { base_number: string; numbers: string[] } }).data;
-      setNumbers(data.numbers);
-      setCapToken(null);
-      setCapKey(value => value + 1);
-      setSearch('');
-      setCopied(false);
-      onApplicationSubmitted?.();
-    } catch (cause: unknown) {
-      setError(cause && typeof cause === 'object' && 'message' in cause ? String(cause.message) : '取号失败');
-      setCapToken(null);
-      setCapKey(value => value + 1);
-    } finally {
-      setSubmitting(false);
-    }
+    localStorage.setItem('userInfo', JSON.stringify({ name: applicant.trim() }));
+    await submitIssue({
+      mode,
+      applicant_name: applicant.trim(),
+      document_name: documentName.trim(),
+      quantity,
+      ...(mode === 'new'
+        ? { type_code: typeCode, project_code: specialCategory ? '' : projectCode, label, omit_type_separator: specialCategory }
+        : { base_number: replicaBaseNumber.trim().toUpperCase() }),
+      include_quantity: mode === 'replica' || quantity > 1 || includeQuantity,
+      capToken,
+    });
   };
 
   const copyAll = async () => {
@@ -119,6 +140,7 @@ export function FixtureNumberForm({ onApplicationSubmitted }: Props) {
   const sectionClass = 'space-y-2 p-4 rounded-2xl border border-slate-200 bg-white';
 
   return (
+    <>
     <Card className="w-full max-w-full relative overflow-hidden border-2 border-sky-300/30 shadow-2xl shadow-sky-200/40">
       <div className="absolute inset-0 bg-gradient-to-br from-sky-50 via-transparent to-white pointer-events-none" />
       <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-sky-500 via-cyan-500 to-blue-500 animate-pulse" />
@@ -145,7 +167,7 @@ export function FixtureNumberForm({ onApplicationSubmitted }: Props) {
             <p className="text-sm font-semibold">🧭 取号方式 <span className="text-destructive">*</span></p>
             <div className="grid grid-cols-3 gap-2 rounded-xl bg-slate-100 p-1" role="group" aria-label="取号方式">
               {([['new', '全新种类'], ['replica', '复刻种类'], ['existing', '已有种类']] as const).map(([value, title]) => (
-                <button key={value} type="button" onClick={() => { setMode(value); setNumbers([]); setError(''); if (value === 'existing') setLoadingKinds(true); }} className={`rounded-lg px-3 py-2.5 text-sm font-semibold transition ${mode === value ? 'bg-white text-sky-800 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}>{title}</button>
+                <button key={value} type="button" onClick={() => { setMode(value); setNumbers([]); setError(''); setDupMatches(null); setPendingPayload(null); if (value === 'existing') setLoadingKinds(true); }} className={`rounded-lg px-3 py-2.5 text-sm font-semibold transition ${mode === value ? 'bg-white text-sky-800 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}>{title}</button>
               ))}
             </div>
           </div>
@@ -154,6 +176,9 @@ export function FixtureNumberForm({ onApplicationSubmitted }: Props) {
             <div className={sectionClass}>
               <label className={labelClass}>👤 申请人姓名 <span className="text-destructive">*</span>
                 <input className={inputClass} value={applicant} onChange={event => setApplicant(event.target.value)} maxLength={100} required placeholder="请输入姓名" />
+              </label>
+              <label className={labelClass}>📝 文档名称 <span className="text-destructive">*</span>
+                <input className={inputClass} value={documentName} onChange={event => setDocumentName(event.target.value)} maxLength={150} required placeholder="请输入文档名称" />
               </label>
             </div>
           )}
@@ -269,5 +294,31 @@ export function FixtureNumberForm({ onApplicationSubmitted }: Props) {
         </form>
       </CardContent>
     </Card>
+    {dupMatches !== null && (
+      <div role="dialog" aria-modal="true" aria-labelledby="fixture-duplicate-title"
+        className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
+        onClick={() => { setDupMatches(null); setPendingPayload(null); }}>
+        <div className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+          onClick={event => event.stopPropagation()}>
+          <div className="flex items-center gap-3 border-b border-amber-100 bg-amber-50 px-6 py-4">
+            <span className="text-2xl">⚠️</span>
+            <h3 id="fixture-duplicate-title" className="text-lg font-bold text-slate-900">发现相似文档名称</h3>
+          </div>
+          <div className="space-y-3 p-6 text-sm text-slate-700">
+            <p>系统中已存在类似文档名称，请确认是否仍要取号。</p>
+            {dupMatches.map(match => <div key={match.full_number} className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2">
+              <div className="font-medium">{match.document_name}</div>
+              <div className="mt-0.5 font-mono text-xs text-slate-500">{match.full_number}</div>
+            </div>)}
+          </div>
+          <div className="flex justify-end gap-3 border-t border-slate-100 bg-slate-50 px-6 py-4">
+            <button type="button" onClick={() => { setDupMatches(null); setPendingPayload(null); }} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-white">取消</button>
+            <button type="button" onClick={() => { const payload = pendingPayload; setDupMatches(null); setPendingPayload(null); if (payload) void submitIssue({ ...payload, confirmDuplicate: true }); }}
+              className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700">仍要取号</button>
+          </div>
+        </div>
+      </div>
+    )}
+    </>
   );
 }

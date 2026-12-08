@@ -36,7 +36,7 @@ describe('工装治具编号管理', () => {
   it('按完整编号查找并删除指定编号', async () => {
     render(<MemoryRouter><AdminFixturesPage /></MemoryRouter>);
     await screen.findByRole('button', { name: '删除 FT-CM-01-02' });
-    fireEvent.change(screen.getByPlaceholderText('搜索完整编号、种类或申请人'), { target: { value: 'FT-CM-01-02' } });
+    fireEvent.change(screen.getByPlaceholderText('搜索完整编号、文档名称、种类或申请人'), { target: { value: 'FT-CM-01-02' } });
     fireEvent.click(screen.getByRole('button', { name: '查询' }));
     await waitFor(() => expect(fixtureAPI.getAdminRequests).toHaveBeenCalledWith({ page: 1, limit: 10, search: 'FT-CM-01-02', type_code: '' }));
     fireEvent.click(await screen.findByRole('button', { name: '删除 FT-CM-01-02' }));

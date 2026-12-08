@@ -17,6 +17,7 @@ interface RequestPage {
 interface DeletionLog {
   id: number;
   full_number: string;
+  document_name: string;
   applicant_name: string;
   issued_at: string;
   deleted_by: string;
@@ -143,7 +144,7 @@ export function AdminFixturesPage() {
             <div className="flex flex-wrap gap-3">
               <Input value={draftSearch} onChange={event => setDraftSearch(event.target.value)}
                 onKeyDown={event => { if (event.key === 'Enter') applyFilters(); }}
-                placeholder="搜索完整编号、种类或申请人" className="min-w-64 flex-1" />
+                placeholder="搜索完整编号、文档名称、种类或申请人" className="min-w-64 flex-1" />
               <select value={draftType} onChange={event => setDraftType(event.target.value)}
                 className="h-10 rounded-md border border-input bg-background px-3 text-sm">
                 <option value="">全部类别</option>
@@ -171,6 +172,7 @@ export function AdminFixturesPage() {
                           {record.label && <span className="text-sm text-slate-600">{record.label}</span>}
                         </div>
                         <p className="mt-1 text-xs text-muted-foreground">申请 #{record.id} · {record.applicant_name} · {formatBeijingTime(record.created_at)} · {record.quantity} 个编号</p>
+                        <p className="mt-1 text-sm text-slate-700">文档名称：{record.document_name || '未填写（旧记录）'}</p>
                       </div>
                     </div>
                     <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -209,11 +211,12 @@ export function AdminFixturesPage() {
                 <table className="w-full text-left text-sm">
                   <thead className="border-b bg-slate-50 text-slate-600"><tr>
                     <th className="px-4 py-3">删除时间</th><th className="px-4 py-3">编号</th>
-                    <th className="px-4 py-3">原申请人</th><th className="px-4 py-3">操作人</th>
+                    <th className="px-4 py-3">文档名称</th><th className="px-4 py-3">原申请人</th><th className="px-4 py-3">操作人</th>
                   </tr></thead>
                   <tbody>{logs.map(log => <tr key={log.id} className="border-b last:border-0">
                     <td className="px-4 py-3 whitespace-nowrap">{formatBeijingTime(log.deleted_at)}</td>
                     <td className="px-4 py-3 font-mono font-medium">{log.full_number}</td>
+                    <td className="px-4 py-3">{log.document_name || '-'}</td>
                     <td className="px-4 py-3">{log.applicant_name}</td>
                     <td className="px-4 py-3">{log.deleted_by}</td>
                   </tr>)}</tbody>

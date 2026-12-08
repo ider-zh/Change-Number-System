@@ -25,6 +25,7 @@ function initializeFixtureSchema(db) {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       kind_id INTEGER NOT NULL REFERENCES fixture_kinds(id),
       applicant_name TEXT NOT NULL,
+      document_name TEXT NOT NULL DEFAULT '',
       quantity INTEGER NOT NULL CHECK(quantity BETWEEN 1 AND 999),
       created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
@@ -41,6 +42,7 @@ function initializeFixtureSchema(db) {
       project_code TEXT NOT NULL,
       kind_label TEXT NOT NULL DEFAULT '',
       applicant_name TEXT NOT NULL,
+      document_name TEXT NOT NULL DEFAULT '',
       issued_at DATETIME NOT NULL,
       deleted_by TEXT NOT NULL,
       deleted_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -50,6 +52,14 @@ function initializeFixtureSchema(db) {
   `);
 
   const columns = db.prepare('PRAGMA table_info(fixture_numbers)').all();
+  const requestColumns = db.prepare('PRAGMA table_info(fixture_requests)').all();
+  if (!requestColumns.some(column => column.name === 'document_name')) {
+    db.exec("ALTER TABLE fixture_requests ADD COLUMN document_name TEXT NOT NULL DEFAULT ''");
+  }
+  const deletionColumns = db.prepare('PRAGMA table_info(fixture_number_deletion_log)').all();
+  if (!deletionColumns.some(column => column.name === 'document_name')) {
+    db.exec("ALTER TABLE fixture_number_deletion_log ADD COLUMN document_name TEXT NOT NULL DEFAULT ''");
+  }
   if (!columns.some(column => column.name === 'request_id')) {
     db.exec('ALTER TABLE fixture_numbers ADD COLUMN request_id INTEGER REFERENCES fixture_requests(id)');
   }

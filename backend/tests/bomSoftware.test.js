@@ -17,7 +17,7 @@ describe('BOM 子类型编号', () => {
     .set('X-Forwarded-For', ip)
     .send({
       applicant_name: '测试用户', document_name: `BOM ${ip}`,
-      category, project_code: projectCode,
+      category, project_code: projectCode, confirmDuplicate: true,
     });
 
   test('仪器/模块沿用通用流水号，软件清单从 S0900001 独立续号', async () => {

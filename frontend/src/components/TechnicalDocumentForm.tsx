@@ -8,6 +8,7 @@ import { FilterableProjectSelector } from './FilterableProjectSelector';
 import { CapVerification } from './CapVerification';
 import { Copy, Check } from 'lucide-react';
 import { TECH_CATEGORIES, BOM_SUBTYPES } from './technicalDocumentConstants';
+import { getDocumentNameConflict, type SimilarDocument } from '../utils/documentNameConflict';
 
 interface ProjectItem {
   id: number;
@@ -41,7 +42,7 @@ export function TechnicalDocumentForm({ onApplicationSubmitted }: TechnicalDocum
   const [copiedNumber, setCopiedNumber] = useState<string | null>(null);
   const [captchaKey, setCaptchaKey] = useState(0);
   const [capToken, setCapToken] = useState<string | null>(null);
-  const [dupConflict, setDupConflict] = useState<{ full_number: string; document_name: string } | null>(null);
+  const [dupConflict, setDupConflict] = useState<SimilarDocument[] | null>(null);
   const [pendingPayload, setPendingPayload] = useState<Record<string, unknown> | null>(null);
 
   const selectedCategory = TECH_CATEGORIES.find(c => c.code === formData.category);
@@ -144,20 +145,18 @@ export function TechnicalDocumentForm({ onApplicationSubmitted }: TechnicalDocum
       setPendingPayload(null);
     } catch (err: unknown) {
       const info = err as {
-        response?: {
-          status: number;
-          data?: { retryAfter?: number; message?: string; error?: { conflict?: boolean; existing?: { full_number: string; document_name: string } } };
-        };
+        response?: { status: number; data?: { message?: string; error?: { retryAfter?: number } } };
+        error?: { retryAfter?: number };
         message?: string;
       };
-      if (info.response?.status === 429) {
-        const retryAfter = info.response?.data?.retryAfter || cooldownConfig;
+      const matches = getDocumentNameConflict(err);
+      if (matches) {
+        setDupConflict(matches);
+        setPendingPayload(payload);
+      } else if (info.response?.status === 429 || info.error?.retryAfter) {
+        const retryAfter = info.response?.data?.error?.retryAfter || info.error?.retryAfter || cooldownConfig;
         setError(`请求过于频繁，请等待 ${retryAfter} 秒后再次取号`);
         startCooldown(retryAfter);
-      } else if (info.response?.status === 409 && info.response?.data?.error?.conflict) {
-        // 同名冲突：弹出二次确认，不消耗验证码（pendingPayload 仍保留 capToken）
-        setDupConflict(info.response.data.error.existing || null);
-        setPendingPayload(payload);
       } else {
         setError(info.response?.data?.message || info.message || '提交申请失败');
       }
@@ -448,8 +447,11 @@ export function TechnicalDocumentForm({ onApplicationSubmitted }: TechnicalDocum
       </CardContent>
     </Card>
 
-    {dupConflict && (
+    {dupConflict !== null && (
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="technical-duplicate-title"
         className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200"
         onClick={() => { setDupConflict(null); setPendingPayload(null); }}
       >
@@ -459,15 +461,14 @@ export function TechnicalDocumentForm({ onApplicationSubmitted }: TechnicalDocum
         >
           <div className="px-6 py-4 bg-gradient-to-r from-amber-50 to-slate-50 border-b border-amber-100 flex items-center gap-3">
             <span className="text-2xl">⚠️</span>
-            <h3 className="text-lg font-bold text-slate-900">发现同名文件</h3>
+            <h3 id="technical-duplicate-title" className="text-lg font-bold text-slate-900">发现相似文档名称</h3>
           </div>
           <div className="p-6 space-y-3 text-sm text-slate-700">
-            <p>当前项目已存在同名文件：</p>
-            <div className="bg-slate-50 border border-slate-100 rounded-lg px-3 py-2">
-              <div className="font-medium">{dupConflict.document_name}</div>
-              <div className="font-mono text-xs text-slate-500 mt-0.5">{dupConflict.full_number}</div>
-            </div>
-            <p className="text-muted-foreground">是否仍要创建该文件名称？</p>
+            <p>系统中已存在类似文档名称，请确认是否仍要取号。</p>
+            {dupConflict.map(match => <div key={match.full_number} className="bg-slate-50 border border-slate-100 rounded-lg px-3 py-2">
+              <div className="font-medium">{match.document_name}</div>
+              <div className="font-mono text-xs text-slate-500 mt-0.5">{match.full_number}</div>
+            </div>)}
           </div>
           <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-3">
             <Button variant="outline" onClick={() => { setDupConflict(null); setPendingPayload(null); }}>取消</Button>
@@ -475,10 +476,11 @@ export function TechnicalDocumentForm({ onApplicationSubmitted }: TechnicalDocum
               onClick={() => {
                 const p = pendingPayload;
                 setDupConflict(null);
+                setPendingPayload(null);
                 if (p) submitApplication({ ...p, confirmDuplicate: true });
               }}
             >
-              仍要创建
+              仍要取号
             </Button>
           </div>
         </div>

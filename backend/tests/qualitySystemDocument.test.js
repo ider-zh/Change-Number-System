@@ -18,6 +18,7 @@ describe('其他质量体系文件编号', () => {
       document_name: `质量文件 ${ip}`,
       category: 'OTHER_QUALITY_SYSTEM',
       project_code: keyword,
+      confirmDuplicate: true,
     });
 
   const addCode = (app, code) => request(app)

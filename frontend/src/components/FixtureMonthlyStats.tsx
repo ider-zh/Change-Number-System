@@ -109,9 +109,10 @@ export function FixtureMonthlyStats({ months, stats }: Props) {
         <div className="flex-1 overflow-y-auto p-6">
           {loading ? <p className="text-center py-8 text-sm text-slate-500">加载中...</p> : error ? <p role="alert" className="text-center py-8 text-sm text-red-700">{error}</p> : records.length === 0 ? <p className="text-center py-8 text-sm text-slate-500">暂无记录</p> :
             <div className="overflow-x-auto rounded-lg border border-slate-200 shadow-sm"><table className="w-full text-left border-collapse">
-              <thead className="bg-slate-50 text-xs text-slate-600 border-b"><tr><th className="px-4 py-3">工装编号</th><th className="px-4 py-3">申请人</th><th className="px-4 py-3">项目代号</th><th className="px-4 py-3">编号类型</th><th className="px-4 py-3">申请时间</th></tr></thead>
+              <thead className="bg-slate-50 text-xs text-slate-600 border-b"><tr><th className="px-4 py-3">工装编号</th><th className="px-4 py-3">文档名称</th><th className="px-4 py-3">申请人</th><th className="px-4 py-3">项目代号</th><th className="px-4 py-3">编号类型</th><th className="px-4 py-3">申请时间</th></tr></thead>
               <tbody className="text-xs md:text-sm">{records.map(record => <tr key={record.id} className="border-b hover:bg-slate-50/50">
                 <td className="px-4 py-3 font-semibold font-mono text-slate-800">{record.numbers.map(number => <div key={number} className="select-all whitespace-nowrap">{number}</div>)}</td>
+                <td className="px-4 py-3 text-slate-700">{record.document_name || '-'}</td>
                 <td className="px-4 py-3 text-slate-700">{record.applicant_name}</td>
                 <td className="px-4 py-3 text-slate-600">{record.project_code}</td>
                 <td className="px-4 py-3 text-slate-600">{record.type_code}</td>

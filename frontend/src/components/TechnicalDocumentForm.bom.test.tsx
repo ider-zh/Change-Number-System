@@ -45,4 +45,30 @@ describe('BOM 子类型申请', () => {
       applicant_name: '张三', document_name: '软件清单 A', project_code: 'QCI', category: 'BOM_SOFT',
     })));
   });
+
+  it('相似名称提示后允许继续申请，保留同一次验证结果', async () => {
+    vi.mocked(applicationAPI.create)
+      .mockRejectedValueOnce({
+        success: false,
+        message: '系统中已存在类似文档名称，请确认是否仍要取号',
+        error: { conflict: true, matches: [{ document_name: '软件清单 A', full_number: 'BOM-QCI-S0900001' }] },
+      })
+      .mockResolvedValueOnce({ data: { full_number: 'BOM-QCI-S0900002' } });
+    render(<TechnicalDocumentForm />);
+    fireEvent.click(screen.getByText('BOM', { selector: 'div' }).closest('button')!);
+    fireEvent.click(screen.getByText('软件清单').closest('button')!);
+    fireEvent.change(screen.getByPlaceholderText('请输入申请人姓名'), { target: { value: '张三' } });
+    fireEvent.change(screen.getByPlaceholderText('请输入文档名称'), { target: { value: '软件清单 A 修订版' } });
+    fireEvent.click(screen.getByText('选择 QCI 项目'));
+    fireEvent.click(screen.getByText('完成人机验证'));
+    fireEvent.click(screen.getByRole('button', { name: '提交申请' }));
+
+    expect(await screen.findByRole('dialog', { name: '发现相似文档名称' })).toHaveTextContent('BOM-QCI-S0900001');
+    fireEvent.click(screen.getByRole('button', { name: '仍要取号' }));
+    await waitFor(() => expect(applicationAPI.create).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(applicationAPI.create).mock.calls[1][0]).toMatchObject({
+      document_name: '软件清单 A 修订版', capToken: 'test-token', confirmDuplicate: true,
+    });
+    expect(await screen.findByText('BOM-QCI-S0900002')).toBeInTheDocument();
+  });
 });

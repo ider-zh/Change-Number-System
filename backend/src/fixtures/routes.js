@@ -2,6 +2,7 @@ const express = require('express');
 const { getDatabase } = require('../db/connection');
 const { successResponse, errorResponse } = require('../middlewares/response');
 const { authMiddleware, superAdminMiddleware } = require('../middlewares/auth');
+const { CONFLICT_MESSAGE, findSimilarDocumentNames } = require('../utils/documentNameConflict');
 const { FixtureInputError, listKinds, issueNumbers, listRequests, getRequestStats, exportRequestsCSV, deleteFixtureNumber, listDeletionLogs } = require('./service');
 
 const router = express.Router();
@@ -78,6 +79,14 @@ router.get('/export', authMiddleware, (req, res) => {
 
 router.post('/issue', async (req, res) => {
   try {
+    const documentName = typeof req.body?.document_name === 'string' ? req.body.document_name.trim() : '';
+    if (!documentName || documentName.length > 150) {
+      return errorResponse(res, 400, '请填写 1–150 字的文档名称');
+    }
+    if (req.body.confirmDuplicate !== true) {
+      const matches = findSimilarDocumentNames(getDatabase(), documentName);
+      if (matches.length) return errorResponse(res, 409, CONFLICT_MESSAGE, { conflict: true, matches });
+    }
     const capToken = req.body?.capToken;
     if (typeof capToken !== 'string' || !capToken) {
       return errorResponse(res, 400, '请完成人机验证');
