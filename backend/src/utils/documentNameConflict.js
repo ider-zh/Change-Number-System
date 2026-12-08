@@ -1,4 +1,5 @@
 const CONFLICT_MESSAGE = '系统中已存在类似文档名称，请确认是否仍要取号';
+const EXACT_CONFLICT_MESSAGE = '当前项目已存在同名文件';
 
 function normalizeName(value) {
   return typeof value === 'string'
@@ -38,24 +39,22 @@ function similarity(left, right) {
   return distance <= limit ? 1 - distance / longer : 0;
 }
 
-function findSimilarDocumentNames(db, value, maxResults = 3) {
+function findSimilarDocumentNames(db, value, scope, maxResults = 3) {
   const requested = normalizeName(value);
-  if (!requested) return [];
-  const candidates = db.prepare(`
-    SELECT document_name, full_number FROM applications
-    WHERE document_name IS NOT NULL AND TRIM(document_name) != ''
-  `).all();
-  const hasFixtureNames = db.prepare(`
-    SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'fixture_requests'
-  `).get() && db.prepare('PRAGMA table_info(fixture_requests)').all().some(column => column.name === 'document_name');
-  if (hasFixtureNames) {
-    candidates.push(...db.prepare(`
+  if (!requested || !scope?.category || typeof scope.projectCode !== 'string') return [];
+  const candidates = scope.source === 'fixture'
+    ? db.prepare(`
       SELECT r.document_name,
         (SELECT n.full_number FROM fixture_numbers n
          WHERE n.request_id = r.id AND n.deleted_at IS NULL ORDER BY n.id LIMIT 1) AS full_number
-      FROM fixture_requests r WHERE TRIM(r.document_name) != ''
-    `).all());
-  }
+      FROM fixture_requests r JOIN fixture_kinds k ON k.id = r.kind_id
+      WHERE k.type_code = ? AND k.project_code = ? AND TRIM(r.document_name) != ''
+        AND EXISTS (SELECT 1 FROM fixture_numbers n WHERE n.request_id = r.id AND n.deleted_at IS NULL)
+    `).all(scope.category, scope.projectCode)
+    : db.prepare(`
+      SELECT document_name, full_number FROM applications
+      WHERE category = ? AND project_code = ? AND document_name IS NOT NULL AND TRIM(document_name) != ''
+    `).all(scope.category, scope.projectCode);
   return candidates.map(candidate => ({
     ...candidate,
     score: similarity(requested, normalizeName(candidate.document_name)),
@@ -65,4 +64,4 @@ function findSimilarDocumentNames(db, value, maxResults = 3) {
     .map(({ document_name, full_number }) => ({ document_name, full_number }));
 }
 
-module.exports = { CONFLICT_MESSAGE, normalizeName, findSimilarDocumentNames };
+module.exports = { CONFLICT_MESSAGE, EXACT_CONFLICT_MESSAGE, normalizeName, findSimilarDocumentNames };

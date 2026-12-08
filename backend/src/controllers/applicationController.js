@@ -2,7 +2,7 @@ const { getDatabase } = require('../db/connection');
 const { successResponse, errorResponse } = require('../middlewares/response');
 const { getClientIP } = require('../utils/ip');
 const { normalizeQualitySystemCode } = require('../utils/qualitySystemCode');
-const { CONFLICT_MESSAGE, findSimilarDocumentNames } = require('../utils/documentNameConflict');
+const { CONFLICT_MESSAGE, EXACT_CONFLICT_MESSAGE, normalizeName, findSimilarDocumentNames } = require('../utils/documentNameConflict');
 
 // 取号冷却时间（秒），管理员可配置
 let COOLDOWN_SECONDS = 10;
@@ -338,7 +338,7 @@ async function createApplication(req, res) {
       }
     }
 
-    // 同项目、同类别、完全同名时保留专门的提示；其他相似名称共用全局查重。
+    // 文档名称只在同一类别、同一项目内查重。
     if (!forceCreate && category && document_name) {
       const sameProject = db.prepare(`
         SELECT full_number, document_name FROM applications
@@ -346,12 +346,19 @@ async function createApplication(req, res) {
         ORDER BY id DESC LIMIT 1
       `).get(finalProjectCode, finalCategory, document_name);
       if (sameProject) {
-        return errorResponse(res, 409, '当前项目已存在同名文件', {
+        return errorResponse(res, 409, EXACT_CONFLICT_MESSAGE, {
           conflict: true, matches: [sameProject], existing: sameProject,
         });
       }
-      const matches = findSimilarDocumentNames(db, document_name);
-      if (matches.length) return errorResponse(res, 409, CONFLICT_MESSAGE, { conflict: true, matches });
+      const matches = findSimilarDocumentNames(db, document_name, {
+        source: 'technical', category: finalCategory, projectCode: finalProjectCode,
+      });
+      if (matches.length) {
+        const exact = matches.find(match => normalizeName(match.document_name) === normalizeName(document_name));
+        return errorResponse(res, 409, exact ? EXACT_CONFLICT_MESSAGE : CONFLICT_MESSAGE, {
+          conflict: true, matches: exact ? [exact] : matches,
+        });
+      }
     }
 
     // 人机验证（如果提供了 capToken）——置于查重之后，确保冲突提示不会消耗验证码

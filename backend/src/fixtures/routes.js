@@ -2,8 +2,8 @@ const express = require('express');
 const { getDatabase } = require('../db/connection');
 const { successResponse, errorResponse } = require('../middlewares/response');
 const { authMiddleware, superAdminMiddleware } = require('../middlewares/auth');
-const { CONFLICT_MESSAGE, findSimilarDocumentNames } = require('../utils/documentNameConflict');
-const { FixtureInputError, listKinds, issueNumbers, listRequests, getRequestStats, exportRequestsCSV, deleteFixtureNumber, listDeletionLogs } = require('./service');
+const { CONFLICT_MESSAGE, EXACT_CONFLICT_MESSAGE, normalizeName, findSimilarDocumentNames } = require('../utils/documentNameConflict');
+const { FixtureInputError, resolveFixtureDocumentScope, listKinds, issueNumbers, listRequests, getRequestStats, exportRequestsCSV, deleteFixtureNumber, listDeletionLogs } = require('./service');
 
 const router = express.Router();
 
@@ -83,9 +83,16 @@ router.post('/issue', async (req, res) => {
     if (!documentName || documentName.length > 150) {
       return errorResponse(res, 400, '请填写 1–150 字的文档名称');
     }
+    const db = getDatabase();
+    const scope = resolveFixtureDocumentScope(db, req.body);
     if (req.body.confirmDuplicate !== true) {
-      const matches = findSimilarDocumentNames(getDatabase(), documentName);
-      if (matches.length) return errorResponse(res, 409, CONFLICT_MESSAGE, { conflict: true, matches });
+      const matches = findSimilarDocumentNames(db, documentName, scope);
+      if (matches.length) {
+        const exact = matches.find(match => normalizeName(match.document_name) === normalizeName(documentName));
+        return errorResponse(res, 409, exact ? EXACT_CONFLICT_MESSAGE : CONFLICT_MESSAGE, {
+          conflict: true, matches: exact ? [exact] : matches,
+        });
+      }
     }
     const capToken = req.body?.capToken;
     if (typeof capToken !== 'string' || !capToken) {
@@ -94,7 +101,7 @@ router.post('/issue', async (req, res) => {
     const cap = require('../cap');
     const { success } = await cap.validateToken(capToken, { keepToken: false });
     if (!success) return errorResponse(res, 400, '人机验证失败，请重新验证');
-    return successResponse(res, issueNumbers(getDatabase(), req.body), '取号成功');
+    return successResponse(res, issueNumbers(db, req.body), '取号成功');
   } catch (error) {
     if (error instanceof FixtureInputError) return errorResponse(res, error.status, error.message);
     console.error('Issue fixture numbers error:', error);

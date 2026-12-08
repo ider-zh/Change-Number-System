@@ -17,7 +17,7 @@ describe('技术文件与工装治具文档名称查重', () => {
     ({ app, db } = setupTestEnv());
     initializeFixtureSchema(db);
     app.use('/api/fixtures', fixtureRoutes);
-    db.prepare("INSERT INTO projects (code, name) VALUES ('QCI', '测试项目')").run();
+    db.prepare("INSERT INTO projects (code, name) VALUES ('QCI', '测试项目'), ('CM', '其他项目')").run();
   });
   afterEach(() => closeTestDb(db));
 
@@ -59,21 +59,22 @@ describe('技术文件与工装治具文档名称查重', () => {
     expect(confirmed.body.data.full_number).not.toBe(first.body.data.full_number);
   });
 
-  test('工装治具匹配技术文件时不消耗验证码，确认后保存名称并可搜索导出', async () => {
-    const existing = await technical(app, 'FT-CM 校准治具', '192.0.2.3');
+  test('同类别同项目的工装相似名称先提示，不消耗验证码，确认后保存名称并可搜索导出', async () => {
+    const existing = await fixture(app, 'FT-CM 校准治具');
     expect(existing.status).toBe(200);
     const conflict = await fixture(app, 'ft cm校准治具');
     expect(conflict.status).toBe(409);
-    expect(conflict.body.error.matches[0].full_number).toBe(existing.body.data.full_number);
-    expect(cap.validateToken).not.toHaveBeenCalled();
-    expect(db.prepare('SELECT COUNT(*) AS count FROM fixture_numbers').get().count).toBe(0);
+    expect(conflict.body.message).toBe('当前项目已存在同名文件');
+    expect(conflict.body.error.matches[0].full_number).toBe(existing.body.data.numbers[0]);
+    expect(cap.validateToken).toHaveBeenCalledTimes(1);
+    expect(db.prepare('SELECT COUNT(*) AS count FROM fixture_numbers').get().count).toBe(1);
 
     const confirmed = await fixture(app, 'ft cm校准治具', { confirmDuplicate: true });
     expect(confirmed.status).toBe(200);
-    expect(cap.validateToken).toHaveBeenCalledTimes(1);
+    expect(cap.validateToken).toHaveBeenCalledTimes(2);
     const history = await request(app).get('/api/fixtures/requests?search=%E6%A0%A1%E5%87%86%E6%B2%BB%E5%85%B7');
     expect(history.body.data.data[0].document_name).toBe('ft cm校准治具');
-    expect(db.prepare('SELECT document_name FROM fixture_requests').get().document_name).toBe('ft cm校准治具');
+    expect(db.prepare('SELECT document_name FROM fixture_requests ORDER BY id DESC LIMIT 1').get().document_name).toBe('ft cm校准治具');
     const exported = await request(app).get('/api/fixtures/export')
       .set('Authorization', `Bearer ${generateAdminToken()}`);
     expect(exported.status).toBe(200);
@@ -81,14 +82,53 @@ describe('技术文件与工装治具文档名称查重', () => {
     expect(exported.text).toContain('"ft cm校准治具"');
   });
 
-  test('技术文件也能识别已有工装申请名称；不同名称正常取号', async () => {
-    const existing = await fixture(app, '输液泵定位治具');
-    expect(existing.status).toBe(200);
-    const conflict = await technical(app, '输液泵定位治具 V2', '192.0.2.4');
+  test('不同类别或不同项目的相同名称不会触发查重', async () => {
+    const fixtureQci = await fixture(app, '输液泵定位治具');
+    expect(fixtureQci.status).toBe(200);
+    const technicalQci = await technical(app, '输液泵定位治具', '192.0.2.4');
+    expect(technicalQci.status).toBe(200);
+    const fixtureAm = await fixture(app, '输液泵定位治具', { type_code: 'AM' });
+    expect(fixtureAm.status).toBe(200);
+    const fixtureCm = await fixture(app, '输液泵定位治具', { project_code: 'CM' });
+    expect(fixtureCm.status).toBe(200);
+    const technicalBom = await technical(app, '输液泵定位治具', '192.0.2.5', { category: 'BOM' });
+    expect(technicalBom.status).toBe(200);
+    const technicalCm = await technical(app, '输液泵定位治具', '192.0.2.6', { project_code: 'CM' });
+    expect(technicalCm.status).toBe(200);
+    expect(cap.validateToken).toHaveBeenCalledTimes(3);
+  });
+
+  test('复刻种类按原种类的类别和项目查重', async () => {
+    const first = await fixture(app, '输液泵定位治具');
+    expect(first.status).toBe(200);
+    const conflict = await fixture(app, '输液泵定位治具 V2', {
+      mode: 'replica', base_number: first.body.data.base_number,
+    });
     expect(conflict.status).toBe(409);
-    expect(conflict.body.error.matches[0].full_number).toBe(existing.body.data.numbers[0]);
-    const unrelated = await technical(app, '血压计软件清单', '192.0.2.5');
-    expect(unrelated.status).toBe(200);
+    expect(conflict.body.error.matches[0].full_number).toBe(first.body.data.numbers[0]);
+    expect(cap.validateToken).toHaveBeenCalledTimes(1);
+    const confirmed = await fixture(app, '输液泵定位治具 V2', {
+      mode: 'replica', base_number: first.body.data.base_number, confirmDuplicate: true,
+    });
+    expect(confirmed.status).toBe(200);
+    expect(confirmed.body.data.numbers[0]).toBe(`${first.body.data.base_number}-02`);
+  });
+
+  test('工装项目代号按实际发号代号匹配，特殊类别独立查重', async () => {
+    const first = await fixture(app, '测量工具清单', { project_code: 'QCI-ABC' });
+    expect(first.status).toBe(200);
+    expect(first.body.data.base_number).toBe('FT-QCI-01');
+    const sameProject = await fixture(app, '测量工具清单', { project_code: 'QCI' });
+    expect(sameProject.status).toBe(409);
+    const special = await fixture(app, '测量工具清单', {
+      project_code: '', omit_type_separator: true,
+    });
+    expect(special.status).toBe(200);
+    const sameSpecial = await fixture(app, '测量工具清单', {
+      project_code: '', omit_type_separator: true,
+    });
+    expect(sameSpecial.status).toBe(409);
+    expect(sameSpecial.body.error.matches[0].full_number).toBe(special.body.data.numbers[0]);
   });
 
   test('工装申请必须提供文档名称', async () => {

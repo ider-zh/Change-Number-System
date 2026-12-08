@@ -15,6 +15,36 @@ function normalizeProject(value) {
   return firstSegment;
 }
 
+function resolveFixtureDocumentScope(db, input) {
+  if (input.mode === 'new') {
+    const typeCode = typeof input.type_code === 'string' ? input.type_code.trim().toUpperCase() : '';
+    if (!TYPES.has(typeCode)) throw new FixtureInputError('类型代码须为 FT、AM 或 TL');
+    const selectedProject = typeof input.project_code === 'string' ? input.project_code.trim() : '';
+    if (input.omit_type_separator === true && selectedProject) {
+      throw new FixtureInputError('特殊类别不需要选择项目代号');
+    }
+    return {
+      source: 'fixture', category: typeCode,
+      projectCode: input.omit_type_separator === true ? '' : normalizeProject(input.project_code),
+    };
+  }
+  if (input.mode === 'existing' || input.mode === 'replica') {
+    const baseNumber = typeof input.base_number === 'string' ? input.base_number.trim().toUpperCase() : '';
+    if (!/^(FT|AM|TL)(?:-?[A-Z0-9]+)?-\d{2,3}$/.test(baseNumber)) {
+      throw new FixtureInputError('请输入系统内已有的种类编号，如 FT-CM-01 或 TL-02');
+    }
+    const kind = db.prepare('SELECT type_code, project_code FROM fixture_kinds WHERE base_number = ?').get(baseNumber);
+    if (!kind) {
+      const message = input.mode === 'replica'
+        ? '未查询到匹配的种类编号，请从“全新种类”界面取号'
+        : '该种类编号不在系统中，请先申请全新种类';
+      throw new FixtureInputError(message, 404);
+    }
+    return { source: 'fixture', category: kind.type_code, projectCode: kind.project_code, baseNumber };
+  }
+  throw new FixtureInputError('请选择全新种类、复刻种类或已有种类');
+}
+
 function formatSerial(value) {
   return String(value).padStart(2, '0');
 }
@@ -61,9 +91,10 @@ function issueNumbers(db, input) {
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 999) {
     throw new FixtureInputError('申请数量须为 1–999');
   }
-  if (input.mode !== 'new' && input.mode !== 'existing' && input.mode !== 'replica') {
-    throw new FixtureInputError('请选择全新种类、复刻种类或已有种类');
+  if (input.mode === 'replica' && input.include_quantity === false) {
+    throw new FixtureInputError('复刻种类必须启用数量流水号');
   }
+  const scope = resolveFixtureDocumentScope(db, input);
 
   let typeCode;
   let projectCode;
@@ -71,13 +102,8 @@ function issueNumbers(db, input) {
   let existingBase = '';
   let includeQuantity = true;
   if (input.mode === 'new') {
-    typeCode = typeof input.type_code === 'string' ? input.type_code.trim().toUpperCase() : '';
-    if (!TYPES.has(typeCode)) throw new FixtureInputError('类型代码须为 FT、AM 或 TL');
-    const selectedProject = typeof input.project_code === 'string' ? input.project_code.trim() : '';
-    if (input.omit_type_separator === true && selectedProject) {
-      throw new FixtureInputError('特殊类别不需要选择项目代号');
-    }
-    projectCode = input.omit_type_separator === true ? '' : normalizeProject(input.project_code);
+    typeCode = scope.category;
+    projectCode = scope.projectCode;
     label = typeof input.label === 'string' ? input.label.trim() : '';
     if (label.length > 100) throw new FixtureInputError('种类名称不能超过 100 字');
     if (input.include_quantity === false) {
@@ -85,14 +111,8 @@ function issueNumbers(db, input) {
       includeQuantity = false;
     }
   }
-  if (input.mode === 'replica' && input.include_quantity === false) {
-    throw new FixtureInputError('复刻种类必须启用数量流水号');
-  }
   if (input.mode !== 'new') {
-    existingBase = typeof input.base_number === 'string' ? input.base_number.trim().toUpperCase() : '';
-    if (!/^(FT|AM|TL)(?:-?[A-Z0-9]+)?-\d{2,3}$/.test(existingBase)) {
-      throw new FixtureInputError('请输入系统内已有的种类编号，如 FT-CM-01 或 TL-02');
-    }
+    existingBase = scope.baseNumber;
   }
 
   return db.transaction(() => {
@@ -298,4 +318,4 @@ function listDeletionLogs(db, query = {}) {
   return { data, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) || 1 } };
 }
 
-module.exports = { FixtureInputError, listKinds, issueNumbers, listRequests, getRequestStats, exportRequestsCSV, deleteFixtureNumber, listDeletionLogs };
+module.exports = { FixtureInputError, resolveFixtureDocumentScope, listKinds, issueNumbers, listRequests, getRequestStats, exportRequestsCSV, deleteFixtureNumber, listDeletionLogs };
