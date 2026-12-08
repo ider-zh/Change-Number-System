@@ -212,4 +212,74 @@ describe('工装治具取号', () => {
     expect(lines[10]).toContain("'=SUM(1,1)");
     expect(lines[10]).toContain('定位,""治具""');
   });
+
+  test('仅超级管理员可逐个删除误录编号，记录和统计更新并保留审计日志，编号可重用', async () => {
+    const first = issueNumbers(db, { mode: 'new', applicant_name: '甲', type_code: 'FT', project_code: 'CM', quantity: 3 });
+    const token = generateAdminToken();
+    const path = '/api/fixtures/admin/requests';
+    expect((await request(app).get(path)).status).toBe(401);
+
+    const before = await request(app).get(path).set('Authorization', `Bearer ${token}`);
+    expect(before.status).toBe(200);
+    expect(before.body.data.data[0].number_entries.map(entry => entry.full_number)).toEqual(first.numbers);
+    const id = before.body.data.data[0].number_entries[1].id;
+    expect((await request(app).delete(`/api/fixtures/admin/numbers/${id}`)).status).toBe(401);
+    expect((await request(app).delete(`/api/fixtures/admin/numbers/${id}`)
+      .set('Authorization', `Bearer ${generateAdminToken('manager')}`)).status).toBe(403);
+    expect((await request(app).get('/api/fixtures/admin/deletions')
+      .set('Authorization', `Bearer ${generateAdminToken('manager')}`)).status).toBe(403);
+
+    const removed = await request(app).delete(`/api/fixtures/admin/numbers/${id}`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(removed.status).toBe(200);
+    expect(removed.body.data.full_number).toBe('FT-CM-01-02');
+    expect((await request(app).delete(`/api/fixtures/admin/numbers/${id}`)
+      .set('Authorization', `Bearer ${token}`)).status).toBe(404);
+    expect(db.prepare('SELECT id FROM fixture_numbers WHERE id = ?').get(id)).toBeUndefined();
+    const audit = await request(app).get('/api/fixtures/admin/deletions').set('Authorization', `Bearer ${token}`);
+    expect(audit.body.data.data[0]).toEqual(expect.objectContaining({
+      number_id: id, full_number: 'FT-CM-01-02', applicant_name: '甲', deleted_by: 'admin',
+      deleted_at: expect.any(String),
+    }));
+
+    const current = await request(app).get('/api/fixtures/requests?search=FT-CM-01-01');
+    expect(current.body.data.data[0]).toEqual(expect.objectContaining({ quantity: 2, numbers: ['FT-CM-01-01', 'FT-CM-01-03'] }));
+    expect((await request(app).get('/api/fixtures/requests?search=FT-CM-01-02')).body.data.pagination.total).toBe(0);
+    expect((await request(app).get('/api/fixtures/stats')).body.data[0]).toEqual(expect.objectContaining({ applications: 1, numbers: 2 }));
+    const exported = await request(app).get('/api/fixtures/export').set('Authorization', `Bearer ${token}`);
+    expect(exported.text).toContain('FT-CM-01-01');
+    expect(exported.text).not.toContain('FT-CM-01-02');
+    expect(issueNumbers(db, { mode: 'existing', applicant_name: '乙', base_number: first.base_number, quantity: 1 }).numbers)
+      .toEqual(['FT-CM-01-02']);
+    expect((await request(app).get('/api/fixtures/admin/deletions').set('Authorization', `Bearer ${token}`))
+      .body.data.pagination.total).toBe(1);
+  });
+
+  test('申请中全部编号删除后释放种类号，其他申请和导出不受影响', async () => {
+    const first = issueNumbers(db, { mode: 'new', applicant_name: '甲', type_code: 'AM', project_code: 'CM', quantity: 1 });
+    const token = generateAdminToken();
+    const adminList = await request(app).get('/api/fixtures/admin/requests').set('Authorization', `Bearer ${token}`);
+    const id = adminList.body.data.data[0].number_entries[0].id;
+    expect((await request(app).delete('/api/fixtures/admin/numbers/invalid').set('Authorization', `Bearer ${token}`)).status).toBe(400);
+    expect((await request(app).delete(`/api/fixtures/admin/numbers/${id}`).set('Authorization', `Bearer ${token}`)).status).toBe(200);
+    expect((await request(app).get('/api/fixtures/requests')).body.data.pagination.total).toBe(0);
+    expect((await request(app).get('/api/fixtures/stats')).body.data).toEqual([]);
+    expect((await request(app).get('/api/fixtures/kinds')).body.data).toEqual([]);
+    const exported = await request(app).get('/api/fixtures/export').set('Authorization', `Bearer ${token}`);
+    expect(exported.text).not.toContain(first.base_number);
+    expect(issueNumbers(db, { mode: 'new', applicant_name: '乙', type_code: 'AM', project_code: 'CM', quantity: 1 }).numbers)
+      .toEqual(['AM-CM-01-01']);
+    expect(db.prepare('SELECT COUNT(*) AS count FROM fixture_number_deletion_log').get().count).toBe(1);
+  });
+
+  test('旧版软删除记录迁移到日志后释放编号，迁移可重复执行', () => {
+    const issued = issueNumbers(db, { mode: 'new', applicant_name: '甲', type_code: 'TL', project_code: 'CM', quantity: 2 });
+    db.prepare("UPDATE fixture_numbers SET deleted_at = '2026-12-08 08:00:00', deleted_by = 'admin' WHERE full_number = ?")
+      .run(issued.numbers[0]);
+    initializeFixtureSchema(db);
+    initializeFixtureSchema(db);
+    expect(db.prepare('SELECT COUNT(*) AS count FROM fixture_number_deletion_log').get().count).toBe(1);
+    expect(issueNumbers(db, { mode: 'existing', applicant_name: '乙', base_number: issued.base_number, quantity: 2 }).numbers)
+      .toEqual(['TL-CM-01-01', 'TL-CM-01-03']);
+  });
 });

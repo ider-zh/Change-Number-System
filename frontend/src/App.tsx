@@ -4,6 +4,7 @@ import { Home } from './pages/Home';
 import { GuideTenQnA } from './pages/GuideTenQnA';
 import { TechnicalDocumentPage } from './pages/TechnicalDocumentPage';
 import { FixtureNumberPage } from './pages/FixtureNumberPage';
+import { AdminFixturesPage } from './pages/AdminFixturesPage';
 import { ChangeManagementPage } from './pages/ChangeManagementPage';
 import { AdminLogin } from './pages/AdminLogin';
 import { AdminDashboard } from './pages/AdminDashboard';
@@ -16,6 +17,9 @@ import { AdminApplicationsPage } from './pages/AdminApplicationsPage';
 import { AdminChangeProgressPage } from './pages/AdminChangeProgressPage';
 import { AdminContributorsPage } from './pages/AdminContributorsPage';
 import { ProtectedRoute } from './components/ProtectedRoute';
+import { FrontPageTracker } from './components/FrontPageTracker';
+import { AdminPageViewsPage } from './pages/AdminPageViewsPage';
+import { AdminLogsPage } from './pages/AdminLogsPage';
 import './tour/driver.css';
 
 // 禁用浏览器自动滚动恢复
@@ -27,11 +31,15 @@ function App() {
   return (
     <AppProvider>
       <Router>
+        <FrontPageTracker />
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/change-management" element={<ChangeManagementPage />} />
           <Route path="/technical-document" element={<TechnicalDocumentPage />} />
           <Route path="/fixtures" element={<FixtureNumberPage />} />
+          <Route path="/admin/fixtures" element={<ProtectedRoute><AdminFixturesPage /></ProtectedRoute>} />
+          <Route path="/admin/page-views" element={<ProtectedRoute superAdmin><AdminPageViewsPage /></ProtectedRoute>} />
+          <Route path="/admin/logs" element={<ProtectedRoute><AdminLogsPage /></ProtectedRoute>} />
           <Route path="/admin/login" element={<AdminLogin />} />
           <Route path="/guide/ten-qna" element={<GuideTenQnA />} />
           <Route

@@ -32,6 +32,7 @@ api.interceptors.response.use(
         // Token 过期或无效,清除并跳转登录
         localStorage.removeItem('adminToken');
         localStorage.removeItem('isAdmin');
+        localStorage.removeItem('adminRole');
         if (window.location.pathname.includes('/admin')) {
           window.location.href = '/admin/login';
         }

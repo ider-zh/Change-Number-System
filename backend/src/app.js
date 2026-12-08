@@ -23,6 +23,7 @@ const contributorsRouter = require('./routes/contributors');
 const guideQnaRouter = require('./routes/guide-qna');
 const dcpRouter = require('./routes/dcp');
 const fixturesRouter = require('./fixtures/routes');
+const pageViewsRouter = require('./pageViews/routes');
 const { initializeDefaultAdmin } = require('./controllers/adminController');
 
 const app = express();
@@ -67,6 +68,7 @@ app.use('/api/contributors', contributorsRouter);
 app.use('/api/guide-qna', guideQnaRouter);
 app.use('/api/dcp', dcpRouter);
 app.use('/api/fixtures', fixturesRouter);
+app.use('/api/page-views', pageViewsRouter);
 app.use('/cap', capRouter);
 
 // 错误处理

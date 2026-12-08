@@ -1,0 +1,48 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { TechnicalDocumentForm } from './TechnicalDocumentForm';
+import { applicationAPI, projectAPI, settingsAPI, technicalDocumentAPI } from '../services';
+
+vi.mock('../services', () => ({
+  applicationAPI: { create: vi.fn() },
+  projectAPI: { getAll: vi.fn() },
+  settingsAPI: { getCooldown: vi.fn() },
+  technicalDocumentAPI: { getQualitySystemCodes: vi.fn() },
+}));
+vi.mock('./FilterableProjectSelector', () => ({
+  FilterableProjectSelector: ({ onChange }: { onChange: (code: string) => void }) =>
+    <button type="button" onClick={() => onChange('QCI')}>选择 QCI 项目</button>,
+}));
+vi.mock('./CapVerification', () => ({
+  CapVerification: ({ onSolve }: { onSolve: (token: string) => void }) =>
+    <button type="button" onClick={() => onSolve('test-token')}>完成人机验证</button>,
+}));
+
+describe('BOM 子类型申请', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(projectAPI.getAll).mockResolvedValue({ data: [{ id: 1, code: 'QCI', name: '测试项目', status: 'approved', created_at: '' }] });
+    vi.mocked(settingsAPI.getCooldown).mockResolvedValue({ data: { cooldown_seconds: 10 } });
+    vi.mocked(technicalDocumentAPI.getQualitySystemCodes).mockResolvedValue({ data: [] });
+    vi.mocked(applicationAPI.create).mockRejectedValue({ message: '测试到此为止' });
+  });
+
+  it('BOM 下分别显示仪器/模块与软件清单，软件清单提交独立类别', async () => {
+    render(<TechnicalDocumentForm />);
+    fireEvent.click(screen.getByText('BOM', { selector: 'div' }).closest('button')!);
+    expect(screen.getByText('仪器/模块')).toBeInTheDocument();
+    expect(screen.getByText('软件清单')).toBeInTheDocument();
+    expect(screen.getByText('BOM-项目代号-S0<6位流水号>')).toBeInTheDocument();
+    expect(screen.queryByText(/从 900001 开始/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('软件清单').closest('button')!);
+    fireEvent.change(screen.getByPlaceholderText('请输入申请人姓名'), { target: { value: '张三' } });
+    fireEvent.change(screen.getByPlaceholderText('请输入文档名称'), { target: { value: '软件清单 A' } });
+    fireEvent.click(screen.getByText('选择 QCI 项目'));
+    fireEvent.click(screen.getByText('完成人机验证'));
+    fireEvent.click(screen.getByRole('button', { name: '提交申请' }));
+    await waitFor(() => expect(applicationAPI.create).toHaveBeenCalledWith(expect.objectContaining({
+      applicant_name: '张三', document_name: '软件清单 A', project_code: 'QCI', category: 'BOM_SOFT',
+    })));
+  });
+});

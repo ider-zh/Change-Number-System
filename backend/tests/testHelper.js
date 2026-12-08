@@ -34,6 +34,9 @@ const technicalDocumentsRouter = require('../src/routes/technical-documents');
 const adminRouter = require('../src/routes/admin');
 const settingsRouter = require('../src/routes/settings');
 const contributorsRouter = require('../src/routes/contributors');
+const pageViewsRouter = require('../src/pageViews/routes');
+const { initializePageViewSchema } = require('../src/pageViews/service');
+const { initializeAuditSchema } = require('../src/audit/service');
 
 /**
  * 创建测试用 Express 应用
@@ -53,6 +56,7 @@ function createTestApp() {
   app.use('/api/admin', adminRouter);
   app.use('/api/settings', settingsRouter);
   app.use('/api/contributors', contributorsRouter);
+  app.use('/api/page-views', pageViewsRouter);
 
   return app;
 }
@@ -63,6 +67,8 @@ function createTestApp() {
 function setupTestEnv() {
   const db = createTestDb();
   initTestSchema(db);
+  initializePageViewSchema(db);
+  initializeAuditSchema(db);
   setTestDb(db);
   
   const app = createTestApp();
@@ -77,9 +83,9 @@ function setupTestEnv() {
 /**
  * 生成管理员认证 Token
  */
-function generateAdminToken() {
+function generateAdminToken(username = 'admin') {
   return jwt.sign(
-    { isAdmin: true, username: 'admin' },
+    { isAdmin: true, username },
     process.env.JWT_SECRET,
     { expiresIn: '1h' }
   );

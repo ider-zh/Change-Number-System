@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const { errorResponse } = require('./response');
+const { attachAuditLog } = require('../audit/service');
 
 /**
  * 管理员认证中间件
@@ -26,6 +27,7 @@ function authMiddleware(req, res, next) {
     }
 
     req.admin = decoded;
+    attachAuditLog(req, res);
     next();
   } catch (error) {
     if (error.name === 'TokenExpiredError') {
@@ -36,6 +38,14 @@ function authMiddleware(req, res, next) {
     }
     return errorResponse(res, 401, '认证失败');
   }
+}
+
+// 当前系统的内置 admin 账号是超级管理员；普通管理员不能执行敏感操作。
+function superAdminMiddleware(req, res, next) {
+  if (req.admin?.username !== 'admin') {
+    return errorResponse(res, 403, '仅超级管理员可执行此操作');
+  }
+  next();
 }
 
 /**
@@ -53,6 +63,7 @@ function optionalAuthMiddleware(req, res, next) {
       if (decoded && decoded.isAdmin) {
         req.admin = decoded;
         req.isAdmin = true;
+        attachAuditLog(req, res);
       }
     }
   } catch (error) {
@@ -64,5 +75,6 @@ function optionalAuthMiddleware(req, res, next) {
 
 module.exports = {
   authMiddleware,
+  superAdminMiddleware,
   optionalAuthMiddleware,
 };

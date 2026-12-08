@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { projectAPI, numberTypeAPI } from '../services';
 import type { Project, NumberType } from '../services';
 import { Layout } from '../components/Layout';
+import { MaintenanceTabs } from '../components/MaintenanceTabs';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
@@ -71,6 +72,7 @@ export function ReviewPage() {
   return (
     <Layout>
       <div className="max-w-7xl mx-auto p-6">
+        <MaintenanceTabs />
         <h2 className="text-2xl font-bold text-gray-800 mb-6">审核管理</h2>
         {/* Tab 切换 */}
         <div className="flex gap-2 mb-6">

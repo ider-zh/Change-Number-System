@@ -27,7 +27,8 @@ const techCategories = [
   { code: 'DHF', name: 'DHF', color: 'bg-sky-500' },
   { code: 'SOP', name: 'SOP', color: 'bg-cyan-500' },
   { code: 'PROGRAM', name: '程序', color: 'bg-emerald-500' },
-  { code: 'BOM', name: 'BOM（仪器/模块/软件清单）', color: 'bg-amber-500' },
+  { code: 'BOM', name: 'BOM（仪器/模块）', color: 'bg-amber-500' },
+  { code: 'BOM_SOFT', name: 'BOM（软件清单）', color: 'bg-yellow-500' },
   { code: 'BOM_PCBA', name: 'PCBA', color: 'bg-orange-500' },
   { code: 'OTHER_DRAWING', name: '其他图纸', color: 'bg-slate-500' },
   { code: 'OTHER_QUALITY_SYSTEM', name: '其他质量体系文件', color: 'bg-teal-500' },
@@ -128,7 +129,7 @@ export function Home() {
   // 技术文件月度统计（按文件类别细分）
   const getTechCategoryCode = (app: Application) => {
     if (app.number_type === 'HISTORICAL') return 'HISTORICAL';
-    if (app.category === 'BOM_ASSE' || app.category === 'BOM_SOFT') return 'BOM';
+    if (app.category === 'BOM_ASSE') return 'BOM';
     return app.category || 'OTHER';
   };
 

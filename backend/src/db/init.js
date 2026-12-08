@@ -2,6 +2,8 @@ const Database = require('better-sqlite3');
 const path = require('path');
 const fs = require('fs');
 const { initializeFixtureSchema } = require('../fixtures/schema');
+const { initializePageViewSchema } = require('../pageViews/service');
+const { initializeAuditSchema } = require('../audit/service');
 
 // 确保数据目录存在
 const dbDir = path.join(__dirname, '..', '..', 'data');
@@ -17,6 +19,8 @@ db.pragma('journal_mode = WAL');
 db.pragma('synchronous = NORMAL');
 db.pragma('busy_timeout = 5000');
 initializeFixtureSchema(db);
+initializePageViewSchema(db);
+initializeAuditSchema(db);
 
 // 创建项目代号表
 db.exec(`

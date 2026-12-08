@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { changeProgressAPI, projectAPI } from '../services';
 import type { ChangeProgress, Project } from '../services';
 import { Layout } from '../components/Layout';
+import { MaintenanceTabs } from '../components/MaintenanceTabs';
 import { DcpTemplateManager } from '../components/DcpTemplateManager';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
@@ -313,6 +314,7 @@ export function AdminChangeProgressPage() {
   return (
     <Layout>
       <div className="max-w-7xl mx-auto p-6 space-y-6">
+        <MaintenanceTabs />
         {/* 页签切换 */}
         <div className="flex gap-1 border-b border-slate-200">
           <button

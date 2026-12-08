@@ -282,7 +282,7 @@ export function TechnicalDocumentPage() {
       return list.filter(r => r.number_type === 'HISTORICAL');
     }
     if (folderCategory === 'BOM') {
-      return list.filter(r => r.category === 'BOM' || r.category === 'BOM_ASSE' || r.category === 'BOM_SOFT');
+      return list.filter(r => r.category === 'BOM' || r.category === 'BOM_ASSE');
     }
     return list.filter(r => r.category === folderCategory);
   };

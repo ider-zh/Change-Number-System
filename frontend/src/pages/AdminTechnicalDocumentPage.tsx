@@ -32,7 +32,7 @@ const CATEGORY_OPTIONS: { value: string; label: string }[] = [
   { value: 'DHF', label: 'DHF' },
   { value: 'SOP', label: 'SOP' },
   { value: 'PROGRAM', label: '程序' },
-  { value: 'BOM_ASSE', label: 'BOM/仪器模块' },
+  { value: 'BOM', label: 'BOM/仪器/模块' },
   { value: 'BOM_PCBA', label: 'BOM/PCBA' },
   { value: 'BOM_SOFT', label: 'BOM/软件清单' },
   { value: 'OTHER_DRAWING', label: '其他图纸' },
@@ -42,6 +42,7 @@ const CATEGORY_OPTIONS: { value: string; label: string }[] = [
 
 function getCategoryLabel(category?: string | null): string {
   if (!category) return '-';
+  if (category === 'BOM_ASSE') return 'BOM/仪器/模块';
   return CATEGORY_OPTIONS.find(o => o.value === category)?.label || category;
 }
 

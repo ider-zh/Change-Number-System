@@ -7,6 +7,8 @@ const { authMiddleware } = require('../middlewares/auth');
 // 管理员登录
 router.post('/login', adminController.login);
 
+router.get('/operation-logs', authMiddleware, adminController.getOperationLogs);
+
 // 管理员登出 (需要认证)
 router.post('/logout', authMiddleware, adminController.logout);
 

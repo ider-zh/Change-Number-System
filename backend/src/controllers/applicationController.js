@@ -27,9 +27,9 @@ function getCooldownSeconds() {
  * middleType: 'project' 需要项目代号；'keyword' 需要技术文件关键代号；'fixed' 使用固定中间段 fixedMiddle；'subcategory' 使用子类型作为中间段
  * subCategory: 存入 sub_category 列，用于展示与部分编号格式
  * serialWidth: 流水号补零宽度（QST 超过 9999 后扩充到 6 位）
- * serialStart: 流水号起始值（程序类从 1000000 起，质量体系文件从 1001 起）
- * serialPrefix: 流水号前缀（程序类为 'S'）
- * serialGroup: 'COMMON' 与多个技术文件类别共用 6 位流水号；'PROGRAM' 和 'QST' 分别单独维护
+ * serialStart: 流水号起始值（程序类从 1000000 起，软件清单从 900001 起）
+ * serialPrefix: 流水号前缀（程序类为 'S'，BOM 软件清单为 'S0'）
+ * serialGroup: 'COMMON' 与多个技术文件类别共用 6 位流水号；其他组分别维护
  */
 const CATEGORY_RULES = {
   PRODUCT_TECH:  { numberType: 'QTD',  middleType: 'project',    subCategory: null,   serialWidth: 6, serialStart: 1, serialGroup: 'COMMON' },
@@ -38,6 +38,7 @@ const CATEGORY_RULES = {
   SOP:           { numberType: 'SOP',  middleType: 'project',    subCategory: null,   serialWidth: 6, serialStart: 1, serialGroup: 'COMMON' },
   PROGRAM:       { numberType: 'SOFT', middleType: 'project',    subCategory: null,   serialWidth: 7, serialStart: 1000000, serialPrefix: 'S', serialGroup: 'PROGRAM' },
   BOM:           { numberType: 'BOM',  middleType: 'project',    subCategory: null,   serialWidth: 6, serialStart: 1, serialGroup: 'COMMON' },
+  BOM_SOFT:      { numberType: 'BOM',  middleType: 'project',    subCategory: null,   serialWidth: 6, serialStart: 900001, serialMax: 999999, serialPrefix: 'S0', serialGroup: 'BOM_SOFT' },
   BOM_PCBA:      { numberType: 'BOM',  middleType: 'subcategory', subCategory: 'PCBA', serialWidth: 6, serialStart: 1, serialGroup: 'COMMON' },
   OTHER_DRAWING: { numberType: 'DRW',  middleType: 'fixed',      fixedMiddle: 'CM', subCategory: null,   serialWidth: 6, serialStart: 1, serialGroup: 'COMMON' },
   OTHER_QUALITY_SYSTEM: { numberType: 'QST', middleType: 'keyword', subCategory: null, serialWidth: 4, serialStart: 1001, serialGroup: 'QST' },
@@ -55,7 +56,7 @@ const RECORD_FORM_SERIAL_START = 100;
 
 /**
  * 按规则生成流水号
- * COMMON 组跨 QTD/DHF/SOP/BOM/DRW 共用最大流水号；PROGRAM 和 QST 各自独立自增。
+ * COMMON 组跨 QTD/DHF/SOP/BOM/DRW 共用最大流水号，BOM 软件清单单独续号。
  */
 function generateSerialNumberByRule(db, rule) {
   const serialGroup = rule.serialGroup;
@@ -66,8 +67,18 @@ function generateSerialNumberByRule(db, rule) {
     const placeholders = commonTypes.map(() => '?').join(',');
     const result = db.prepare(
       `SELECT MAX(serial_number) as maxSerial FROM applications
-       WHERE number_type IN (${placeholders})`
-    ).get(...commonTypes);
+       WHERE number_type IN (${placeholders})
+         AND NOT (number_type = 'BOM' AND full_number GLOB ?)`
+    ).get(...commonTypes, 'BOM-*-S0[0-9][0-9][0-9][0-9][0-9][0-9]');
+    return Math.max((result.maxSerial || 0) + 1, serialStart);
+  }
+
+  if (serialGroup === 'BOM_SOFT') {
+    // 按实际编号扫描，兼容以前以其他类别导入且 serial_number 未正确填写的记录。
+    const result = db.prepare(`
+      SELECT MAX(CAST(SUBSTR(full_number, -6) AS INTEGER)) AS maxSerial
+      FROM applications WHERE full_number GLOB ?
+    `).get('BOM-*-S0[0-9][0-9][0-9][0-9][0-9][0-9]');
     return Math.max((result.maxSerial || 0) + 1, serialStart);
   }
 
@@ -354,6 +365,9 @@ async function createApplication(req, res) {
       // 记录表单的 serialNumber / fullNumber 已在 RECORD_FORM 分支内计算完成
     } else if (rule) {
       serialNumber = generateSerialNumberByRule(db, rule);
+      if (rule.serialMax && serialNumber > rule.serialMax) {
+        return errorResponse(res, 409, '软件清单六位流水号已用完');
+      }
       formattedSerial = formatSerialByRule(serialNumber, rule);
       if (rule.middleType === 'fixed') {
         fullNumber = `${finalNumberType}-${rule.fixedMiddle}-${formattedSerial}`;
@@ -477,10 +491,10 @@ function getApplications(req, res) {
       }
     }
 
-    // 类别过滤（支持逗号分隔的多个类别；BOM 兼容旧子类型 BOM_ASSE / BOM_SOFT）
+    // 类别过滤（BOM 仪器/模块兼容旧子类型 BOM_ASSE；软件清单独立筛选）
     if (category) {
       let catList = category.split(',').map(c => c.trim()).filter(Boolean);
-      catList = catList.flatMap(c => c === 'BOM' ? ['BOM', 'BOM_ASSE', 'BOM_SOFT'] : [c]);
+      catList = catList.flatMap(c => c === 'BOM' ? ['BOM', 'BOM_ASSE'] : [c]);
       if (catList.length > 0) {
         const placeholders = catList.map(() => '?').join(', ');
         whereClauses.push(`LOWER(COALESCE(category, '')) IN (${placeholders})`);

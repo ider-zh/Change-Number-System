@@ -16,7 +16,7 @@ router.get('/stats', applicationController.getStats);
 router.get('/export', authMiddleware, applicationController.exportCSV);
 
 // 更新单条申请（目前仅允许修改文档名称）
-router.put('/:id', applicationController.updateApplication);
+router.put('/:id', optionalAuthMiddleware, applicationController.updateApplication);
 
 // 删除单条申请 (需要管理员权限)
 router.delete('/:id', authMiddleware, applicationController.deleteApplication);

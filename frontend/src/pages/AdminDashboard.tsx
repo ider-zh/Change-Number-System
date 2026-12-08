@@ -7,6 +7,7 @@ import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
 import { settingsAPI } from '../services';
+import { isSuperAdminSession } from '../utils/adminSession';
 
 interface StatsData {
   total: number;
@@ -203,8 +204,8 @@ export function AdminDashboard() {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <Link to="/admin/review">
                 <Button variant="outline" className="w-full h-20 flex flex-col items-center justify-center gap-2">
-                  <span className="text-2xl">📋</span>
-                  <span>审核申请</span>
+                  <span className="text-2xl">🛠️</span>
+                  <span>维护 · 审核 / 进度 / 贡献者 / 日志</span>
                   {(pendingProjects + pendingNumberTypes) > 0 && (
                     <Badge variant="destructive">{pendingProjects + pendingNumberTypes} 待审核</Badge>
                   )}
@@ -228,18 +229,20 @@ export function AdminDashboard() {
                   <span>技术文件管理</span>
                 </Button>
               </Link>
-              <Link to="/admin/change-progress">
+              <Link to="/admin/fixtures">
                 <Button variant="outline" className="w-full h-20 flex flex-col items-center justify-center gap-2">
-                  <span className="text-2xl">📈</span>
-                  <span>变更进度管理</span>
+                  <span className="text-2xl">🧰</span>
+                  <span>工装治具编号管理</span>
                 </Button>
               </Link>
-              <Link to="/admin/contributors">
-                <Button variant="outline" className="w-full h-20 flex flex-col items-center justify-center gap-2">
-                  <span className="text-2xl">🏆</span>
-                  <span>贡献者荣誉榜管理</span>
-                </Button>
-              </Link>
+              {isSuperAdminSession() && (
+                <Link to="/admin/page-views">
+                  <Button variant="outline" className="w-full h-20 flex flex-col items-center justify-center gap-2">
+                    <span className="text-2xl">📊</span>
+                    <span>前台访问量</span>
+                  </Button>
+                </Link>
+              )}
             </div>
           </CardContent>
         </Card>

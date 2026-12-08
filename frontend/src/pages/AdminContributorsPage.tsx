@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { contributorAPI, type Contributor } from '../services';
 import { Layout } from '../components/Layout';
+import { MaintenanceTabs } from '../components/MaintenanceTabs';
 import { GuideQnaManager } from '../components/GuideQnaManager';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
@@ -119,6 +120,7 @@ export function AdminContributorsPage() {
   return (
     <Layout>
       <div className="max-w-7xl mx-auto p-6">
+        <MaintenanceTabs />
         {/* 顶层 Tab：贡献者荣誉榜 / Q&A 管理 */}
         <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200/80 shadow-sm w-fit mb-6">
           <button

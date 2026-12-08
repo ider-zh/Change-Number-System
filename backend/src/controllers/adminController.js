@@ -2,6 +2,7 @@ const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const { getDatabase } = require('../db/connection');
 const { successResponse, errorResponse } = require('../middlewares/response');
+const { insertAuditLog, listAuditLogs } = require('../audit/service');
 
 /**
  * 管理员登录
@@ -38,10 +39,25 @@ async function login(req, res) {
       { expiresIn: '24h' }
     );
 
-    return successResponse(res, { token, username: admin.username }, '登录成功');
+    insertAuditLog(db, { actor: admin.username, resource: '管理员账户', action: '登录', target: '', path: '/api/admin/login' });
+
+    return successResponse(res, {
+      token,
+      username: admin.username,
+      role: admin.username === 'admin' ? 'super_admin' : 'admin',
+    }, '登录成功');
   } catch (error) {
     console.error('Login error:', error);
     return errorResponse(res, 500, '登录失败');
+  }
+}
+
+function getOperationLogs(req, res) {
+  try {
+    return successResponse(res, listAuditLogs(getDatabase(), req.query));
+  } catch (error) {
+    console.error('Get admin operation logs error:', error);
+    return errorResponse(res, 500, '获取操作日志失败');
   }
 }
 
@@ -126,6 +142,7 @@ async function initializeDefaultAdmin() {
 
 module.exports = {
   login,
+  getOperationLogs,
   logout,
   changePassword,
   initializeDefaultAdmin,

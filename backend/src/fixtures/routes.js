@@ -1,8 +1,8 @@
 const express = require('express');
 const { getDatabase } = require('../db/connection');
 const { successResponse, errorResponse } = require('../middlewares/response');
-const { authMiddleware } = require('../middlewares/auth');
-const { FixtureInputError, listKinds, issueNumbers, listRequests, getRequestStats, exportRequestsCSV } = require('./service');
+const { authMiddleware, superAdminMiddleware } = require('../middlewares/auth');
+const { FixtureInputError, listKinds, issueNumbers, listRequests, getRequestStats, exportRequestsCSV, deleteFixtureNumber, listDeletionLogs } = require('./service');
 
 const router = express.Router();
 
@@ -22,6 +22,36 @@ router.get('/requests', (req, res) => {
     if (error instanceof FixtureInputError) return errorResponse(res, error.status, error.message);
     console.error('List fixture requests error:', error);
     return errorResponse(res, 500, '获取工装申请记录失败');
+  }
+});
+
+router.get('/admin/requests', authMiddleware, (req, res) => {
+  try {
+    return successResponse(res, listRequests(getDatabase(), req.query, true));
+  } catch (error) {
+    if (error instanceof FixtureInputError) return errorResponse(res, error.status, error.message);
+    console.error('List admin fixture requests error:', error);
+    return errorResponse(res, 500, '获取工装编号记录失败');
+  }
+});
+
+router.get('/admin/deletions', authMiddleware, superAdminMiddleware, (req, res) => {
+  try {
+    return successResponse(res, listDeletionLogs(getDatabase(), req.query));
+  } catch (error) {
+    if (error instanceof FixtureInputError) return errorResponse(res, error.status, error.message);
+    console.error('List fixture deletion log error:', error);
+    return errorResponse(res, 500, '获取删除日志失败');
+  }
+});
+
+router.delete('/admin/numbers/:id', authMiddleware, superAdminMiddleware, (req, res) => {
+  try {
+    return successResponse(res, deleteFixtureNumber(getDatabase(), req.params.id, req.admin.username), '编号已删除');
+  } catch (error) {
+    if (error instanceof FixtureInputError) return errorResponse(res, error.status, error.message);
+    console.error('Delete fixture number error:', error);
+    return errorResponse(res, 500, '删除工装编号失败');
   }
 });
 

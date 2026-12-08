@@ -160,6 +160,7 @@ export interface FixtureRequest {
   base_number: string;
   label: string;
   numbers: string[];
+  number_entries?: Array<{ id: number; full_number: string }>;
 }
 
 export interface FixtureStatsRow {
@@ -174,6 +175,11 @@ export const fixtureAPI = {
   getRequests: (params: { page?: number; limit?: number; month?: string; type_code?: string; search?: string } = {}) =>
     api.get('/fixtures/requests', { params }),
   getStats: () => api.get('/fixtures/stats'),
+  getAdminRequests: (params: { page?: number; limit?: number; type_code?: string; search?: string } = {}) =>
+    api.get('/fixtures/admin/requests', { params }),
+  deleteNumber: (id: number) => api.delete(`/fixtures/admin/numbers/${id}`),
+  getDeletionLogs: (params: { page?: number; limit?: number; search?: string } = {}) =>
+    api.get('/fixtures/admin/deletions', { params }),
   exportCSV: async () => {
     const token = localStorage.getItem('adminToken');
     const response = await axios.get('/api/fixtures/export', {
@@ -259,10 +265,19 @@ export const dcpAPI = {
 
 export const adminAPI = {
   login: (data: { username: string; password: string }) => api.post('/admin/login', data),
-  logout: () => api.post('/admin/logout'),
+  logout: () => api.post('/admin/logout', undefined, { timeout: 1500 }),
   changePassword: (data: { currentPassword: string; newPassword: string }) => api.post('/admin/change-password', data),
   deleteApplication: (id: number) => api.delete(`/admin/applications/${id}`),
   batchDeleteApplications: (ids: number[]) => api.delete('/admin/applications/batch', { data: { ids } }),
+};
+
+export interface PageViewSummary {
+  pages: Array<{ path: string; name: string; total: number; today: number; last_30_days: number }>;
+  daily: Array<{ page_path: string; view_date: string; view_count: number }>;
+}
+
+export const pageViewAPI = {
+  getSummary: () => api.get('/page-views/summary'),
 };
 
 export const technicalDocumentAPI = {
@@ -371,4 +386,27 @@ export const guideQnaAPI = {
   getHistoryList: () => api.get('/guide-qna/history'),
   getHistoryDetail: (id: number) => api.get(`/guide-qna/history/${id}`),
   deleteHistory: (id: number) => api.delete(`/guide-qna/history/${id}`),
+};
+
+export interface AdminOperationLog {
+  id: number;
+  actor: string;
+  resource: string;
+  action: string;
+  target: string;
+  path: string;
+  created_at: string;
+}
+
+export interface AdminOperationLogResult {
+  data: AdminOperationLog[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+export const adminLogAPI = {
+  getAll: (params: { page: number; action?: string; resource?: string }) =>
+    api.get('/admin/operation-logs', { params }),
 };

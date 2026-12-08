@@ -19,13 +19,33 @@ function formatSerial(value) {
   return String(value).padStart(2, '0');
 }
 
+function takeAvailableSerials(usedSerials, deletedSerials, quantity, errorMessage) {
+  const used = new Set(usedSerials.filter(Number.isInteger));
+  const deleted = [...new Set(deletedSerials.filter(Number.isInteger))];
+  const result = deleted.filter(serial => serial >= 1 && serial <= 999 && !used.has(serial))
+    .sort((a, b) => a - b).slice(0, quantity);
+  let next = Math.max(0, ...used, ...deleted) + 1;
+  while (result.length < quantity && next <= 999) {
+    result.push(next);
+    next += 1;
+  }
+  if (result.length !== quantity) throw new FixtureInputError(errorMessage, 409);
+  return result;
+}
+
+function serialFromNumber(value) {
+  const match = typeof value === 'string' && value.match(/-(\d{2,3})$/);
+  return match ? Number(match[1]) : null;
+}
+
 function listKinds(db, search = '') {
   const keyword = typeof search === 'string' ? search.trim().toUpperCase().slice(0, 60) : '';
   return db.prepare(`
     SELECT k.id, k.type_code, k.project_code, k.kind_serial, k.base_number, k.label, k.created_at,
       COALESCE((SELECT MAX(n.quantity_serial) FROM fixture_numbers n WHERE n.kind_id = k.id), 0) AS max_quantity_serial,
-      (SELECT COUNT(*) FROM fixture_numbers n WHERE n.kind_id = k.id) AS issued_count,
-      (SELECT COUNT(*) FROM fixture_requests r WHERE r.kind_id = k.id) AS request_count
+      (SELECT COUNT(*) FROM fixture_numbers n WHERE n.kind_id = k.id AND n.deleted_at IS NULL) AS issued_count,
+      (SELECT COUNT(*) FROM fixture_requests r WHERE r.kind_id = k.id
+        AND EXISTS (SELECT 1 FROM fixture_numbers n WHERE n.request_id = r.id AND n.deleted_at IS NULL)) AS request_count
     FROM fixture_kinds k
     WHERE ? = '' OR k.base_number LIKE ? OR UPPER(k.label) LIKE ?
     ORDER BY k.id DESC LIMIT 100
@@ -77,12 +97,17 @@ function issueNumbers(db, input) {
   return db.transaction(() => {
     let kind;
     if (input.mode === 'new') {
-      const row = db.prepare(`
-        SELECT MAX(kind_serial) AS maximum FROM fixture_kinds
+      const usedKinds = db.prepare(`
+        SELECT kind_serial AS serial FROM fixture_kinds
         WHERE type_code = ? AND project_code = ?
-      `).get(typeCode, projectCode);
-      const next = (row.maximum || 0) + 1;
-      if (next > 999) throw new FixtureInputError('该类型与项目的种类流水号已用完', 409);
+      `).all(typeCode, projectCode);
+      const deletedKinds = db.prepare(`
+        SELECT DISTINCT base_number FROM fixture_number_deletion_log
+        WHERE type_code = ? AND project_code = ?
+      `).all(typeCode, projectCode);
+      const next = takeAvailableSerials(
+        usedKinds.map(row => row.serial), deletedKinds.map(row => serialFromNumber(row.base_number)),
+        1, '该类型与项目的种类流水号已用完')[0];
       const prefix = projectCode ? `${typeCode}-${projectCode}` : typeCode;
       const baseNumber = `${prefix}-${formatSerial(next)}`;
       const result = db.prepare(`
@@ -100,18 +125,22 @@ function issueNumbers(db, input) {
       }
     }
 
-    const maxRow = db.prepare('SELECT MAX(quantity_serial) AS maximum FROM fixture_numbers WHERE kind_id = ?').get(kind.id);
-    const first = (maxRow.maximum || 0) + 1;
-    if (includeQuantity && first + quantity - 1 > 999) {
-      throw new FixtureInputError('该种类的数量流水号已用完', 409);
-    }
+    const serials = includeQuantity
+      ? takeAvailableSerials(
+        db.prepare('SELECT quantity_serial AS serial FROM fixture_numbers WHERE kind_id = ?')
+          .all(kind.id).map(row => row.serial).filter(value => value !== null),
+        db.prepare('SELECT DISTINCT full_number FROM fixture_number_deletion_log WHERE base_number = ?')
+          .all(kind.base_number).map(row => row.full_number.startsWith(`${kind.base_number}-`)
+            ? serialFromNumber(row.full_number) : null).filter(value => value !== null),
+        quantity, '该种类的数量流水号已用完')
+      : [];
     const request = db.prepare('INSERT INTO fixture_requests (kind_id, applicant_name, quantity) VALUES (?, ?, ?)')
       .run(kind.id, applicant, quantity);
     const requestId = Number(request.lastInsertRowid);
     const insert = db.prepare('INSERT INTO fixture_numbers (kind_id, request_id, quantity_serial, full_number, applicant_name) VALUES (?, ?, ?, ?, ?)');
     const numbers = [];
     for (let offset = 0; offset < quantity; offset += 1) {
-      const serial = includeQuantity ? first + offset : null;
+      const serial = includeQuantity ? serials[offset] : null;
       const fullNumber = serial === null ? kind.base_number : `${kind.base_number}-${formatSerial(serial)}`;
       insert.run(kind.id, requestId, serial, fullNumber, applicant);
       numbers.push(fullNumber);
@@ -120,7 +149,7 @@ function issueNumbers(db, input) {
   }).immediate();
 }
 
-function listRequests(db, query = {}) {
+function listRequests(db, query = {}, includeNumberEntries = false) {
   const page = Number(query.page || 1);
   const limit = Number(query.limit || 10);
   if (!Number.isInteger(page) || page < 1 || !Number.isInteger(limit) || limit < 1 || limit > 100) {
@@ -144,22 +173,41 @@ function listRequests(db, query = {}) {
   }
   if (query.search) {
     const keyword = String(query.search).trim().slice(0, 60);
-    clauses.push('(r.applicant_name LIKE ? OR k.base_number LIKE ? OR k.project_code LIKE ? OR k.label LIKE ?)');
-    params.push(...Array(4).fill(`%${keyword}%`));
+    clauses.push(`(r.applicant_name LIKE ? OR k.base_number LIKE ? OR k.project_code LIKE ? OR k.label LIKE ?
+      OR EXISTS (SELECT 1 FROM fixture_numbers n WHERE n.request_id = r.id AND n.deleted_at IS NULL AND n.full_number LIKE ?))`);
+    params.push(...Array(5).fill(`%${keyword}%`));
   }
+  clauses.push('EXISTS (SELECT 1 FROM fixture_numbers n WHERE n.request_id = r.id AND n.deleted_at IS NULL)');
   const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
   const from = `FROM fixture_requests r JOIN fixture_kinds k ON k.id = r.kind_id ${where}`;
   const total = db.prepare(`SELECT COUNT(*) AS count ${from}`).get(...params).count;
   const rows = db.prepare(`
-    SELECT r.id, r.applicant_name, r.quantity, r.created_at,
+    SELECT r.id, r.applicant_name, r.created_at,
       k.type_code, k.project_code, k.base_number, k.label,
+      (SELECT COUNT(*) FROM fixture_numbers n WHERE n.request_id = r.id AND n.deleted_at IS NULL) AS quantity,
       (SELECT GROUP_CONCAT(full_number, char(10)) FROM
-        (SELECT full_number FROM fixture_numbers WHERE request_id = r.id ORDER BY id)) AS numbers_text
+        (SELECT full_number FROM fixture_numbers WHERE request_id = r.id AND deleted_at IS NULL ORDER BY id)) AS numbers_text
     ${from}
     ORDER BY r.id DESC LIMIT ? OFFSET ?
   `).all(...params, limit, (page - 1) * limit);
+  let entriesByRequest = new Map();
+  if (includeNumberEntries && rows.length) {
+    const ids = rows.map(row => row.id);
+    const entries = db.prepare(`
+      SELECT id, request_id, full_number FROM fixture_numbers
+      WHERE deleted_at IS NULL AND request_id IN (${ids.map(() => '?').join(',')}) ORDER BY id
+    `).all(...ids);
+    entriesByRequest = new Map(ids.map(id => [id, []]));
+    for (const entry of entries) {
+      entriesByRequest.get(entry.request_id).push({ id: entry.id, full_number: entry.full_number });
+    }
+  }
   return {
-    data: rows.map(({ numbers_text, ...row }) => ({ ...row, numbers: numbers_text ? numbers_text.split('\n') : [] })),
+    data: rows.map(({ numbers_text, ...row }) => ({
+      ...row,
+      numbers: numbers_text ? numbers_text.split('\n') : [],
+      ...(includeNumberEntries ? { number_entries: entriesByRequest.get(row.id) || [] } : {}),
+    })),
     pagination: { page, limit, total, totalPages: Math.ceil(total / limit) || 1 },
   };
 }
@@ -167,19 +215,23 @@ function listRequests(db, query = {}) {
 function getRequestStats(db) {
   return db.prepare(`
     SELECT strftime('%Y-%m', r.created_at) AS month, k.type_code,
-      COUNT(*) AS applications, SUM(r.quantity) AS numbers
+      COUNT(*) AS applications,
+      SUM((SELECT COUNT(*) FROM fixture_numbers n WHERE n.request_id = r.id AND n.deleted_at IS NULL)) AS numbers
     FROM fixture_requests r JOIN fixture_kinds k ON k.id = r.kind_id
+    WHERE EXISTS (SELECT 1 FROM fixture_numbers n WHERE n.request_id = r.id AND n.deleted_at IS NULL)
     GROUP BY month, k.type_code ORDER BY month ASC
   `).all();
 }
 
 function exportRequestsCSV(db) {
   const rows = db.prepare(`
-    SELECT r.id, r.applicant_name, r.quantity, r.created_at,
+    SELECT r.id, r.applicant_name, r.created_at,
       k.type_code, k.project_code, k.base_number, k.label,
+      (SELECT COUNT(*) FROM fixture_numbers n WHERE n.request_id = r.id AND n.deleted_at IS NULL) AS quantity,
       (SELECT GROUP_CONCAT(full_number, '; ') FROM
-        (SELECT full_number FROM fixture_numbers WHERE request_id = r.id ORDER BY id)) AS numbers_text
+        (SELECT full_number FROM fixture_numbers WHERE request_id = r.id AND deleted_at IS NULL ORDER BY id)) AS numbers_text
     FROM fixture_requests r JOIN fixture_kinds k ON k.id = r.kind_id
+    WHERE EXISTS (SELECT 1 FROM fixture_numbers n WHERE n.request_id = r.id AND n.deleted_at IS NULL)
     ORDER BY r.id DESC
   `).all();
   const headers = ['申请ID', '申请人', '类型代码', '项目代号', '种类编号', '种类名称', '申请数量', '发放编号', '申请时间'];
@@ -195,4 +247,52 @@ function exportRequestsCSV(db) {
   ])].map(row => row.map(escapeCell).join(',')).join('\n');
 }
 
-module.exports = { FixtureInputError, listKinds, issueNumbers, listRequests, getRequestStats, exportRequestsCSV };
+function deleteFixtureNumber(db, id, adminName) {
+  const numberId = Number(id);
+  if (!Number.isSafeInteger(numberId) || numberId < 1) throw new FixtureInputError('编号 ID 无效');
+  return db.transaction(() => {
+    const number = db.prepare(`
+      SELECT n.id, n.request_id, n.kind_id, n.full_number, n.applicant_name, n.created_at,
+        k.base_number, k.type_code, k.project_code, k.label
+      FROM fixture_numbers n JOIN fixture_kinds k ON k.id = n.kind_id
+      WHERE n.id = ? AND n.deleted_at IS NULL
+    `).get(numberId);
+    if (!number) throw new FixtureInputError('编号不存在或已删除', 404);
+    db.prepare(`
+      INSERT INTO fixture_number_deletion_log
+        (number_id, request_id, full_number, base_number, type_code, project_code,
+         kind_label, applicant_name, issued_at, deleted_by)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(number.id, number.request_id, number.full_number, number.base_number,
+      number.type_code, number.project_code, number.label, number.applicant_name,
+      number.created_at, adminName || 'admin');
+    db.prepare('DELETE FROM fixture_numbers WHERE id = ?').run(numberId);
+    if (number.request_id) {
+      db.prepare(`DELETE FROM fixture_requests WHERE id = ?
+        AND NOT EXISTS (SELECT 1 FROM fixture_numbers WHERE request_id = ?)`)
+        .run(number.request_id, number.request_id);
+    }
+    db.prepare(`DELETE FROM fixture_kinds WHERE id = ?
+      AND NOT EXISTS (SELECT 1 FROM fixture_numbers WHERE kind_id = ?)
+      AND NOT EXISTS (SELECT 1 FROM fixture_requests WHERE kind_id = ?)`)
+      .run(number.kind_id, number.kind_id, number.kind_id);
+    return { id: number.id, full_number: number.full_number };
+  }).immediate();
+}
+
+function listDeletionLogs(db, query = {}) {
+  const page = Number(query.page || 1);
+  const limit = Number(query.limit || 20);
+  if (!Number.isInteger(page) || page < 1 || !Number.isInteger(limit) || limit < 1 || limit > 100) {
+    throw new FixtureInputError('分页参数无效');
+  }
+  const search = typeof query.search === 'string' ? query.search.trim().slice(0, 60) : '';
+  const where = search ? 'WHERE full_number LIKE ? OR applicant_name LIKE ? OR deleted_by LIKE ?' : '';
+  const params = search ? Array(3).fill(`%${search}%`) : [];
+  const total = db.prepare(`SELECT COUNT(*) AS count FROM fixture_number_deletion_log ${where}`).get(...params).count;
+  const data = db.prepare(`SELECT * FROM fixture_number_deletion_log ${where} ORDER BY id DESC LIMIT ? OFFSET ?`)
+    .all(...params, limit, (page - 1) * limit);
+  return { data, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) || 1 } };
+}
+
+module.exports = { FixtureInputError, listKinds, issueNumbers, listRequests, getRequestStats, exportRequestsCSV, deleteFixtureNumber, listDeletionLogs };

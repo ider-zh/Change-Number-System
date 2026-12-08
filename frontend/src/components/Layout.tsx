@@ -1,7 +1,9 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { ShieldCheck, LogOut, LayoutDashboard, Database, Settings, LogIn, FileText, TrendingUp, Award } from 'lucide-react';
+import { ShieldCheck, LogOut, LayoutDashboard, Database, Settings, LogIn, FileText, Wrench, BarChart3 } from 'lucide-react';
 import { Button } from './ui/button';
+import { isSuperAdminSession } from '../utils/adminSession';
+import { adminAPI } from '../services';
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -10,11 +12,19 @@ interface LayoutProps {
 export function Layout({ children }: LayoutProps) {
   const location = useLocation();
   const isAdmin = localStorage.getItem('isAdmin') === 'true';
+  const isSuperAdmin = isSuperAdminSession();
 
-  const handleLogout = () => {
-    localStorage.removeItem('adminToken');
-    localStorage.removeItem('isAdmin');
-    window.location.href = '/';
+  const handleLogout = async () => {
+    try {
+      await adminAPI.logout();
+    } catch {
+      // 无状态令牌仍需从浏览器清除。
+    } finally {
+      localStorage.removeItem('adminToken');
+      localStorage.removeItem('isAdmin');
+      localStorage.removeItem('adminRole');
+      window.location.href = '/';
+    }
   };
 
   const tourPageMap: Record<string, string> = {
@@ -35,11 +45,11 @@ export function Layout({ children }: LayoutProps) {
     { label: '控制面板', path: '/admin/dashboard', icon: LayoutDashboard },
     { label: '变更管理', path: '/admin/applications', icon: FileText },
     { label: '技术文件', path: '/admin/technical-documents', icon: FileText },
+    { label: '工装治具', path: '/admin/fixtures', icon: Wrench },
     { label: '项目管理', path: '/admin/projects', icon: Database },
     { label: '编号类型', path: '/admin/number-types', icon: Settings },
-    { label: '人工审核', path: '/admin/review', icon: ShieldCheck },
-    { label: '变更进度', path: '/admin/change-progress', icon: TrendingUp },
-    { label: '贡献者', path: '/admin/contributors', icon: Award },
+    { label: '维护', path: '/admin/review', icon: ShieldCheck },
+    ...(isSuperAdmin ? [{ label: '访问量', path: '/admin/page-views', icon: BarChart3 }] : []),
   ] : [];
 
   return (
@@ -70,7 +80,7 @@ export function Layout({ children }: LayoutProps) {
               {navItems.map((item) => (
                 <Link key={item.path} to={item.path}>
                   <Button
-                    variant={location.pathname === item.path ? 'secondary' : 'ghost'}
+                    variant={location.pathname === item.path || (item.label === '维护' && ['/admin/review', '/admin/change-progress', '/admin/contributors', '/admin/logs'].includes(location.pathname)) ? 'secondary' : 'ghost'}
                     size="sm"
                     className="gap-2"
                   >
@@ -85,7 +95,7 @@ export function Layout({ children }: LayoutProps) {
               {isAdmin ? (
                 <div className="flex items-center gap-2">
                   <div className="hidden lg:block text-right mr-2">
-                    <p className="text-xs font-semibold text-slate-900">管理员模式</p>
+                    <p className="text-xs font-semibold text-slate-900">{isSuperAdmin ? '超级管理员' : '管理员模式'}</p>
                     <p className="text-[10px] text-success">系统已授权</p>
                   </div>
                   <Button 

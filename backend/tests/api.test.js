@@ -68,6 +68,15 @@ describe('后端 API 基础测试', () => {
       
       expect(res.status).toBe(200);
       expect(res.body.data.token).toBeDefined();
+      expect(res.body.data.role).toBe('super_admin');
+    });
+
+    test('其他管理员登录后只有普通管理员角色', async () => {
+      await createAdminInDb(db, 'manager', 'Aa123456');
+      const res = await request(app).post('/api/admin/login')
+        .send({ username: 'manager', password: 'Aa123456' });
+      expect(res.status).toBe(200);
+      expect(res.body.data.role).toBe('admin');
     });
   });
 
