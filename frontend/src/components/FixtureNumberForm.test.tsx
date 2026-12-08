@@ -146,5 +146,27 @@ describe('工装治具取号表单', () => {
       document_name: '定位治具装配图纸', capToken: 'test-token', confirmDuplicate: true,
     });
     expect(await screen.findByText('FT-QCI-01-02')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('发现相似名称后选择不再取号，不提交第二次申请', async () => {
+    vi.mocked(fixtureAPI.issue).mockRejectedValueOnce({
+      success: false,
+      message: '系统中已存在类似文档名称，请确认是否仍要取号',
+      error: { conflict: true, matches: [{ document_name: '定位治具装配图', full_number: 'QTD-QCI-0001' }] },
+    });
+    render(<FixtureNumberForm />);
+    fireEvent.change(screen.getByPlaceholderText('请输入姓名'), { target: { value: '张三' } });
+    fillDocumentName();
+    fireEvent.click(screen.getByLabelText('特殊类别，不需要选择项目代号'));
+    fireEvent.click(screen.getByRole('button', { name: '完成验证' }));
+    fireEvent.click(screen.getByRole('button', { name: /提交申请/ }));
+
+    expect(await screen.findByRole('dialog', { name: '发现相似文档名称' })).toHaveTextContent('QTD-QCI-0001');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '不再取号' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(fixtureAPI.issue).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('FT-QCI-01-02')).not.toBeInTheDocument();
   });
 });

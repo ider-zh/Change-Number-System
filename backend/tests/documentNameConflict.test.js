@@ -44,6 +44,21 @@ describe('技术文件与工装治具文档名称查重', () => {
     expect(confirmed.body.data.serial_number).toBe(first.body.data.serial_number + 1);
   });
 
+  test('同项目同类别同名使用独立提示，确认前不发新号', async () => {
+    const first = await technical(app, '定位治具装配图', '192.0.2.11');
+    expect(first.status).toBe(200);
+    const duplicate = await technical(app, '定位治具装配图', '192.0.2.12');
+    expect(duplicate.status).toBe(409);
+    expect(duplicate.body.message).toBe('当前项目已存在同名文件');
+    expect(duplicate.body.error.matches).toEqual([{
+      document_name: '定位治具装配图', full_number: first.body.data.full_number,
+    }]);
+    expect(db.prepare('SELECT COUNT(*) AS count FROM applications').get().count).toBe(1);
+    const confirmed = await technical(app, '定位治具装配图', '192.0.2.12', { confirmDuplicate: true });
+    expect(confirmed.status).toBe(200);
+    expect(confirmed.body.data.full_number).not.toBe(first.body.data.full_number);
+  });
+
   test('工装治具匹配技术文件时不消耗验证码，确认后保存名称并可搜索导出', async () => {
     const existing = await technical(app, 'FT-CM 校准治具', '192.0.2.3');
     expect(existing.status).toBe(200);

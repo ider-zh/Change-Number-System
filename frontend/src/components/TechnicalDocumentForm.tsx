@@ -8,7 +8,7 @@ import { FilterableProjectSelector } from './FilterableProjectSelector';
 import { CapVerification } from './CapVerification';
 import { Copy, Check } from 'lucide-react';
 import { TECH_CATEGORIES, BOM_SUBTYPES } from './technicalDocumentConstants';
-import { getDocumentNameConflict, type SimilarDocument } from '../utils/documentNameConflict';
+import { getDocumentNameConflict, type DocumentNameConflict } from '../utils/documentNameConflict';
 
 interface ProjectItem {
   id: number;
@@ -42,7 +42,7 @@ export function TechnicalDocumentForm({ onApplicationSubmitted }: TechnicalDocum
   const [copiedNumber, setCopiedNumber] = useState<string | null>(null);
   const [captchaKey, setCaptchaKey] = useState(0);
   const [capToken, setCapToken] = useState<string | null>(null);
-  const [dupConflict, setDupConflict] = useState<SimilarDocument[] | null>(null);
+  const [dupConflict, setDupConflict] = useState<DocumentNameConflict | null>(null);
   const [pendingPayload, setPendingPayload] = useState<Record<string, unknown> | null>(null);
 
   const selectedCategory = TECH_CATEGORIES.find(c => c.code === formData.category);
@@ -149,9 +149,9 @@ export function TechnicalDocumentForm({ onApplicationSubmitted }: TechnicalDocum
         error?: { retryAfter?: number };
         message?: string;
       };
-      const matches = getDocumentNameConflict(err);
-      if (matches) {
-        setDupConflict(matches);
+      const conflict = getDocumentNameConflict(err);
+      if (conflict) {
+        setDupConflict(conflict);
         setPendingPayload(payload);
       } else if (info.response?.status === 429 || info.error?.retryAfter) {
         const retryAfter = info.response?.data?.error?.retryAfter || info.error?.retryAfter || cooldownConfig;
@@ -461,17 +461,17 @@ export function TechnicalDocumentForm({ onApplicationSubmitted }: TechnicalDocum
         >
           <div className="px-6 py-4 bg-gradient-to-r from-amber-50 to-slate-50 border-b border-amber-100 flex items-center gap-3">
             <span className="text-2xl">⚠️</span>
-            <h3 id="technical-duplicate-title" className="text-lg font-bold text-slate-900">发现相似文档名称</h3>
+            <h3 id="technical-duplicate-title" className="text-lg font-bold text-slate-900">{dupConflict.message === '当前项目已存在同名文件' ? dupConflict.message : '发现相似文档名称'}</h3>
           </div>
           <div className="p-6 space-y-3 text-sm text-slate-700">
-            <p>系统中已存在类似文档名称，请确认是否仍要取号。</p>
-            {dupConflict.map(match => <div key={match.full_number} className="bg-slate-50 border border-slate-100 rounded-lg px-3 py-2">
+            <p>{dupConflict.message === '当前项目已存在同名文件' ? '系统中已有以下同名记录，请确认是否仍要取号。' : dupConflict.message}</p>
+            {dupConflict.matches.map(match => <div key={match.full_number} className="bg-slate-50 border border-slate-100 rounded-lg px-3 py-2">
               <div className="font-medium">{match.document_name}</div>
               <div className="font-mono text-xs text-slate-500 mt-0.5">{match.full_number}</div>
             </div>)}
           </div>
           <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-3">
-            <Button variant="outline" onClick={() => { setDupConflict(null); setPendingPayload(null); }}>取消</Button>
+            <Button variant="outline" onClick={() => { setDupConflict(null); setPendingPayload(null); }}>不再取号</Button>
             <Button
               onClick={() => {
                 const p = pendingPayload;

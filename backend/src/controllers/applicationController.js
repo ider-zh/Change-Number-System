@@ -338,8 +338,18 @@ async function createApplication(req, res) {
       }
     }
 
-    // 发号前检查系统内的技术文件与工装申请，用户确认后可继续。
+    // 同项目、同类别、完全同名时保留专门的提示；其他相似名称共用全局查重。
     if (!forceCreate && category && document_name) {
+      const sameProject = db.prepare(`
+        SELECT full_number, document_name FROM applications
+        WHERE project_code = ? AND category = ? AND LOWER(document_name) = LOWER(?)
+        ORDER BY id DESC LIMIT 1
+      `).get(finalProjectCode, finalCategory, document_name);
+      if (sameProject) {
+        return errorResponse(res, 409, '当前项目已存在同名文件', {
+          conflict: true, matches: [sameProject], existing: sameProject,
+        });
+      }
       const matches = findSimilarDocumentNames(db, document_name);
       if (matches.length) return errorResponse(res, 409, CONFLICT_MESSAGE, { conflict: true, matches });
     }

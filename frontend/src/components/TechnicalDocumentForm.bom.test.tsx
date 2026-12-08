@@ -70,5 +70,30 @@ describe('BOM 子类型申请', () => {
       document_name: '软件清单 A 修订版', capToken: 'test-token', confirmDuplicate: true,
     });
     expect(await screen.findByText('BOM-QCI-S0900002')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('同项目同名时弹出独立窗口，不再取号会直接取消', async () => {
+    vi.mocked(applicationAPI.create).mockRejectedValueOnce({
+      success: false,
+      message: '当前项目已存在同名文件',
+      error: { conflict: true, existing: { document_name: '软件清单 A', full_number: 'BOM-QCI-S0900001' } },
+    });
+    render(<TechnicalDocumentForm />);
+    fireEvent.click(screen.getByText('BOM', { selector: 'div' }).closest('button')!);
+    fireEvent.click(screen.getByText('软件清单').closest('button')!);
+    fireEvent.change(screen.getByPlaceholderText('请输入申请人姓名'), { target: { value: '张三' } });
+    fireEvent.change(screen.getByPlaceholderText('请输入文档名称'), { target: { value: '软件清单 A' } });
+    fireEvent.click(screen.getByText('选择 QCI 项目'));
+    fireEvent.click(screen.getByText('完成人机验证'));
+    fireEvent.click(screen.getByRole('button', { name: '提交申请' }));
+
+    const dialog = await screen.findByRole('dialog', { name: '当前项目已存在同名文件' });
+    expect(dialog).toHaveTextContent('BOM-QCI-S0900001');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '不再取号' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(applicationAPI.create).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('BOM-QCI-S0900002')).not.toBeInTheDocument();
   });
 });

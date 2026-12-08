@@ -6,7 +6,7 @@ import { FilterableProjectSelector } from './FilterableProjectSelector';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Input } from './ui/input';
 import { formatBeijingTime } from '../utils/timezone';
-import { getDocumentNameConflict, type SimilarDocument } from '../utils/documentNameConflict';
+import { getDocumentNameConflict, type DocumentNameConflict } from '../utils/documentNameConflict';
 
 interface Props {
   onApplicationSubmitted?: () => void;
@@ -37,7 +37,7 @@ export function FixtureNumberForm({ onApplicationSubmitted }: Props) {
   const [error, setError] = useState('');
   const [numbers, setNumbers] = useState<string[]>([]);
   const [copied, setCopied] = useState(false);
-  const [dupMatches, setDupMatches] = useState<SimilarDocument[] | null>(null);
+  const [dupConflict, setDupConflict] = useState<DocumentNameConflict | null>(null);
   const [pendingPayload, setPendingPayload] = useState<Parameters<typeof fixtureAPI.issue>[0] | null>(null);
 
   useEffect(() => {
@@ -87,13 +87,13 @@ export function FixtureNumberForm({ onApplicationSubmitted }: Props) {
       setCapKey(value => value + 1);
       setSearch('');
       setCopied(false);
-      setDupMatches(null);
+      setDupConflict(null);
       setPendingPayload(null);
       onApplicationSubmitted?.();
     } catch (cause: unknown) {
-      const matches = getDocumentNameConflict(cause);
-      if (matches) {
-        setDupMatches(matches);
+      const conflict = getDocumentNameConflict(cause);
+      if (conflict) {
+        setDupConflict(conflict);
         setPendingPayload(payload);
       } else {
         setError(cause && typeof cause === 'object' && 'message' in cause ? String(cause.message) : '取号失败');
@@ -167,7 +167,7 @@ export function FixtureNumberForm({ onApplicationSubmitted }: Props) {
             <p className="text-sm font-semibold">🧭 取号方式 <span className="text-destructive">*</span></p>
             <div className="grid grid-cols-3 gap-2 rounded-xl bg-slate-100 p-1" role="group" aria-label="取号方式">
               {([['new', '全新种类'], ['replica', '复刻种类'], ['existing', '已有种类']] as const).map(([value, title]) => (
-                <button key={value} type="button" onClick={() => { setMode(value); setNumbers([]); setError(''); setDupMatches(null); setPendingPayload(null); if (value === 'existing') setLoadingKinds(true); }} className={`rounded-lg px-3 py-2.5 text-sm font-semibold transition ${mode === value ? 'bg-white text-sky-800 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}>{title}</button>
+                <button key={value} type="button" onClick={() => { setMode(value); setNumbers([]); setError(''); setDupConflict(null); setPendingPayload(null); if (value === 'existing') setLoadingKinds(true); }} className={`rounded-lg px-3 py-2.5 text-sm font-semibold transition ${mode === value ? 'bg-white text-sky-800 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}>{title}</button>
               ))}
             </div>
           </div>
@@ -294,26 +294,26 @@ export function FixtureNumberForm({ onApplicationSubmitted }: Props) {
         </form>
       </CardContent>
     </Card>
-    {dupMatches !== null && (
+    {dupConflict !== null && (
       <div role="dialog" aria-modal="true" aria-labelledby="fixture-duplicate-title"
         className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
-        onClick={() => { setDupMatches(null); setPendingPayload(null); }}>
+        onClick={() => { setDupConflict(null); setPendingPayload(null); }}>
         <div className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
           onClick={event => event.stopPropagation()}>
           <div className="flex items-center gap-3 border-b border-amber-100 bg-amber-50 px-6 py-4">
             <span className="text-2xl">⚠️</span>
-            <h3 id="fixture-duplicate-title" className="text-lg font-bold text-slate-900">发现相似文档名称</h3>
+            <h3 id="fixture-duplicate-title" className="text-lg font-bold text-slate-900">{dupConflict.message === '当前项目已存在同名文件' ? dupConflict.message : '发现相似文档名称'}</h3>
           </div>
           <div className="space-y-3 p-6 text-sm text-slate-700">
-            <p>系统中已存在类似文档名称，请确认是否仍要取号。</p>
-            {dupMatches.map(match => <div key={match.full_number} className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2">
+            <p>{dupConflict.message === '当前项目已存在同名文件' ? '系统中已有以下同名记录，请确认是否仍要取号。' : dupConflict.message}</p>
+            {dupConflict.matches.map(match => <div key={match.full_number} className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2">
               <div className="font-medium">{match.document_name}</div>
               <div className="mt-0.5 font-mono text-xs text-slate-500">{match.full_number}</div>
             </div>)}
           </div>
           <div className="flex justify-end gap-3 border-t border-slate-100 bg-slate-50 px-6 py-4">
-            <button type="button" onClick={() => { setDupMatches(null); setPendingPayload(null); }} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-white">取消</button>
-            <button type="button" onClick={() => { const payload = pendingPayload; setDupMatches(null); setPendingPayload(null); if (payload) void submitIssue({ ...payload, confirmDuplicate: true }); }}
+            <button type="button" onClick={() => { setDupConflict(null); setPendingPayload(null); }} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-white">不再取号</button>
+            <button type="button" onClick={() => { const payload = pendingPayload; setDupConflict(null); setPendingPayload(null); if (payload) void submitIssue({ ...payload, confirmDuplicate: true }); }}
               className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700">仍要取号</button>
           </div>
         </div>
