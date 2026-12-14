@@ -52,6 +52,29 @@ describe('工装治具取号', () => {
     expect(history.body.data.data[0].numbers).toEqual(['FT-QCI-01-04', 'FT-QCI-01-05']);
   });
 
+  test('项目代号、模糊查询、申请人和类别可组合筛选申请记录', async () => {
+    issueNumbers(db, { mode: 'new', applicant_name: '张三', document_name: '定位控制文档', type_code: 'FT', project_code: 'QCI', label: '定位治具', quantity: 1 });
+    issueNumbers(db, { mode: 'new', applicant_name: '李四', document_name: '检验文档', type_code: 'FT', project_code: 'QCI', label: '定位治具', quantity: 1 });
+    issueNumbers(db, { mode: 'new', applicant_name: '张三', document_name: '安装文档', type_code: 'FT', project_code: 'BETA', label: '定位治具', quantity: 1 });
+    issueNumbers(db, { mode: 'new', applicant_name: '张三', document_name: '工具文档', type_code: 'TL', project_code: 'QCI', label: '定位治具', quantity: 1 });
+    issueNumbers(db, { mode: 'new', applicant_name: '张三', document_name: '测试文档', type_code: 'FT', project_code: 'QCI', label: '测试治具', quantity: 1 });
+
+    const combined = await request(app).get('/api/fixtures/requests').query({
+      project_code: 'qci', search: '定位', applicant_name: '张', type_code: 'FT', page: 1, limit: 1,
+    });
+    expect(combined.status).toBe(200);
+    expect(combined.body.data.pagination).toMatchObject({ total: 1, totalPages: 1 });
+    expect(combined.body.data.data[0].numbers).toEqual(['FT-QCI-01-01']);
+
+    const byNumber = await request(app).get('/api/fixtures/requests').query({ project_code: 'QCI', search: '02-01' });
+    expect(byNumber.status).toBe(200);
+    expect(byNumber.body.data.data.map(record => record.applicant_name)).toEqual(['李四']);
+
+    const byDocumentName = await request(app).get('/api/fixtures/requests').query({ project_code: 'QCI', search: '控制文档' });
+    expect(byDocumentName.status).toBe(200);
+    expect(byDocumentName.body.data.data.map(record => record.document_name)).toEqual(['定位控制文档']);
+  });
+
   test('类型和项目分别分配种类流水，单套可省略数量流水', () => {
     const first = issueNumbers(db, { mode: 'new', applicant_name: 'A', type_code: 'FT', project_code: 'QCI', quantity: 1, include_quantity: false });
     const second = issueNumbers(db, { mode: 'new', applicant_name: 'A', type_code: 'FT', project_code: 'QCI', quantity: 1 });

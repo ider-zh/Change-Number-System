@@ -192,6 +192,16 @@ function listRequests(db, query = {}, includeNumberEntries = false) {
     clauses.push('k.type_code = ?');
     params.push(typeCode);
   }
+  if (query.project_code) {
+    const projectCode = String(query.project_code).trim().slice(0, 60);
+    clauses.push('LOWER(k.project_code) LIKE LOWER(?)');
+    params.push(`%${projectCode}%`);
+  }
+  if (query.applicant_name) {
+    const applicantName = String(query.applicant_name).trim().slice(0, 60);
+    clauses.push('LOWER(r.applicant_name) LIKE LOWER(?)');
+    params.push(`%${applicantName}%`);
+  }
   if (query.search) {
     const keyword = String(query.search).trim().slice(0, 60);
     clauses.push(`(r.applicant_name LIKE ? OR r.document_name LIKE ? OR k.base_number LIKE ? OR k.project_code LIKE ? OR k.label LIKE ?

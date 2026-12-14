@@ -62,6 +62,8 @@ export function TechnicalDocumentPage() {
   const [filterProject, setFilterProject] = useState('');
   const [applicantKeyword, setApplicantKeyword] = useState('');
   const [filterApplicant, setFilterApplicant] = useState('');
+  const [searchKeyword, setSearchKeyword] = useState('');
+  const [filterKeyword, setFilterKeyword] = useState('');
   const [categoryKeyword, setCategoryKeyword] = useState('');
   const [filterCategory, setFilterCategory] = useState('');
   const [pagination, setPagination] = useState({ page: 1, limit: 6, total: 0, totalPages: 1 });
@@ -123,6 +125,9 @@ export function TechnicalDocumentPage() {
       if (filterApplicant.trim()) {
         params.applicant_name = filterApplicant.trim();
       }
+      if (filterKeyword.trim()) {
+        params.keyword = filterKeyword.trim();
+      }
       if (filterCategory.trim()) {
         if (filterCategory === 'HISTORICAL') {
           params.number_type = 'HISTORICAL';
@@ -142,7 +147,7 @@ export function TechnicalDocumentPage() {
     } finally {
       setLoading(false);
     }
-  }, [filterProject, filterApplicant, filterCategory, pagination.page, pagination.limit]);
+  }, [filterProject, filterApplicant, filterKeyword, filterCategory, pagination.page, pagination.limit]);
 
   useEffect(() => {
     loadRecords();
@@ -152,6 +157,7 @@ export function TechnicalDocumentPage() {
     setPagination(prev => ({ ...prev, page: 1 }));
     setFilterProject(projectKeyword.trim());
     setFilterApplicant(applicantKeyword.trim());
+    setFilterKeyword(searchKeyword.trim());
     setFilterCategory(categoryKeyword.trim());
   };
 
@@ -346,8 +352,8 @@ export function TechnicalDocumentPage() {
                 <div className="space-y-3">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1.5">
-                  
                       <Input
+                        aria-label="项目代号"
                         value={projectKeyword}
                         onChange={(e) => setProjectKeyword(e.target.value)}
                         onKeyDown={(e) => e.key === 'Enter' && handleFilterSearch()}
@@ -355,19 +361,26 @@ export function TechnicalDocumentPage() {
                       />
                     </div>
                     <div className="space-y-1.5">
-                 
                       <Input
+                        aria-label="模糊查询"
+                        value={searchKeyword}
+                        onChange={(e) => setSearchKeyword(e.target.value)}
+                        onKeyDown={(e) => e.key === 'Enter' && handleFilterSearch()}
+                        placeholder="模糊查询文档编号、名称或申请人"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Input
+                        aria-label="申请人姓名"
                         value={applicantKeyword}
                         onChange={(e) => setApplicantKeyword(e.target.value)}
                         onKeyDown={(e) => e.key === 'Enter' && handleFilterSearch()}
                         placeholder="输入申请人姓名"
                       />
                     </div>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1.5">
-        
                       <select
+                        aria-label="文件类别"
                         value={categoryKeyword}
                         onChange={(e) => setCategoryKeyword(e.target.value)}
                         className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-sky-500 focus:ring-1 focus:ring-sky-500"
@@ -377,11 +390,11 @@ export function TechnicalDocumentPage() {
                         ))}
                       </select>
                     </div>
-                    <div className="flex items-end">
-                      <Button onClick={handleFilterSearch} className="w-full sm:w-auto">
-                        查询
-                      </Button>
-                    </div>
+                  </div>
+                  <div className="flex justify-end">
+                    <Button onClick={handleFilterSearch} className="w-full sm:w-auto">
+                      查询
+                    </Button>
                   </div>
                 </div>
 

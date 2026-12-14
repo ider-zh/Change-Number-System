@@ -8,7 +8,7 @@ vi.mock('../components/Layout', () => ({ Layout: ({ children }: { children: Reac
 vi.mock('../components/FixtureNumberForm', () => ({ FixtureNumberForm: () => <div>申请表单</div> }));
 vi.mock('../services', () => ({ fixtureAPI: { getRequests: vi.fn(), getStats: vi.fn(), exportCSV: vi.fn() } }));
 
-describe('工装治具申请记录导出', () => {
+describe('工装治具申请记录', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
@@ -31,5 +31,33 @@ describe('工装治具申请记录导出', () => {
     render(<FixtureNumberPage />);
     await screen.findByText('暂无记录');
     expect(screen.queryByRole('button', { name: '导出记录' })).not.toBeInTheDocument();
+  });
+
+  it('组合提交项目代号、模糊查询、申请人和类别，清空模糊查询后不再传递它', async () => {
+    render(<FixtureNumberPage />);
+    await screen.findByText('暂无记录');
+
+    fireEvent.change(screen.getByRole('textbox', { name: '项目代号' }), { target: { value: ' qci ' } });
+    fireEvent.change(screen.getByRole('textbox', { name: '模糊查询' }), { target: { value: ' 定位 ' } });
+    fireEvent.change(screen.getByRole('textbox', { name: '申请人姓名' }), { target: { value: ' 张 ' } });
+    fireEvent.change(screen.getByRole('combobox', { name: '工装类别' }), { target: { value: 'FT' } });
+    fireEvent.click(screen.getByRole('button', { name: '查询' }));
+
+    await waitFor(() => expect(fixtureAPI.getRequests).toHaveBeenCalledWith(expect.objectContaining({
+      page: 1,
+      project_code: 'qci',
+      search: '定位',
+      applicant_name: '张',
+      type_code: 'FT',
+    })));
+
+    fireEvent.change(screen.getByRole('textbox', { name: '模糊查询' }), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: '查询' }));
+
+    await waitFor(() => {
+      const calls = vi.mocked(fixtureAPI.getRequests).mock.calls;
+      expect(calls.at(-1)?.[0]).toMatchObject({ project_code: 'qci', applicant_name: '张', type_code: 'FT' });
+      expect(calls.at(-1)?.[0]).not.toHaveProperty('search');
+    });
   });
 });

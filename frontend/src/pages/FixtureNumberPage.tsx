@@ -15,26 +15,39 @@ interface RequestPage {
   pagination: { page: number; limit: number; total: number; totalPages: number };
 }
 
+interface RequestFilters {
+  projectCode: string;
+  search: string;
+  applicantName: string;
+  typeCode: string;
+}
+
 export function FixtureNumberPage() {
   const [records, setRecords] = useState<FixtureRequest[]>([]);
   const [stats, setStats] = useState<FixtureStatsRow[]>([]);
   const [pagination, setPagination] = useState({ page: 1, limit: 8, total: 0, totalPages: 1 });
+  const [draftProject, setDraftProject] = useState('');
   const [draftSearch, setDraftSearch] = useState('');
+  const [draftApplicant, setDraftApplicant] = useState('');
   const [draftType, setDraftType] = useState('');
-  const [search, setSearch] = useState('');
-  const [typeCode, setTypeCode] = useState('');
+  const [filters, setFilters] = useState<RequestFilters>({ projectCode: '', search: '', applicantName: '', typeCode: '' });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState('');
   const isAdmin = localStorage.getItem('isAdmin') === 'true';
 
-  const loadRecords = useCallback(async (page: number, searchValue: string, typeValue: string) => {
+  const loadRecords = useCallback(async (page: number, appliedFilters: RequestFilters) => {
     setLoading(true);
     setError('');
     try {
+      const params: Parameters<typeof fixtureAPI.getRequests>[0] = { page, limit: pagination.limit };
+      if (appliedFilters.projectCode) params.project_code = appliedFilters.projectCode;
+      if (appliedFilters.search) params.search = appliedFilters.search;
+      if (appliedFilters.applicantName) params.applicant_name = appliedFilters.applicantName;
+      if (appliedFilters.typeCode) params.type_code = appliedFilters.typeCode;
       const [recordsResponse, statsResponse] = await Promise.all([
-        fixtureAPI.getRequests({ page, limit: pagination.limit, search: searchValue, type_code: typeValue }),
+        fixtureAPI.getRequests(params),
         fixtureAPI.getStats(),
       ]);
       const recordPage = (recordsResponse as { data: RequestPage }).data;
@@ -49,18 +62,22 @@ export function FixtureNumberPage() {
   }, [pagination.limit]);
 
   useEffect(() => {
-    loadRecords(pagination.page, search, typeCode);
-  }, [loadRecords, pagination.page, search, typeCode]);
+    loadRecords(pagination.page, filters);
+  }, [loadRecords, pagination.page, filters]);
 
   const applyFilter = () => {
-    setSearch(draftSearch.trim());
-    setTypeCode(draftType);
+    setFilters({
+      projectCode: draftProject.trim(),
+      search: draftSearch.trim(),
+      applicantName: draftApplicant.trim(),
+      typeCode: draftType,
+    });
     setPagination(previous => ({ ...previous, page: 1 }));
   };
 
   const onApplicationSubmitted = () => {
     setPagination(previous => ({ ...previous, page: 1 }));
-    loadRecords(1, search, typeCode);
+    loadRecords(1, filters);
   };
 
   const handleExport = async () => {
@@ -106,14 +123,20 @@ export function FixtureNumberPage() {
                   </div>)}
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <Input value={draftSearch} onChange={event => setDraftSearch(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') applyFilter(); }} placeholder="搜索编号、文档名称、项目或申请人" />
-                  <select value={draftType} onChange={event => setDraftType(event.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-sky-500 focus:ring-1 focus:ring-sky-500">
-                    <option value="">全部类别</option>
-                    {TYPES.map(type => <option key={type} value={type}>{TYPE_NAMES[type]} · {type}</option>)}
-                  </select>
+                <div className="space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <Input aria-label="项目代号" value={draftProject} onChange={event => setDraftProject(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') applyFilter(); }} placeholder="请输入项目代号，如QCI" />
+                    <Input aria-label="模糊查询" value={draftSearch} onChange={event => setDraftSearch(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') applyFilter(); }} placeholder="模糊查询编号、文档名称、种类名称或申请人" />
+                    <Input aria-label="申请人姓名" value={draftApplicant} onChange={event => setDraftApplicant(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') applyFilter(); }} placeholder="输入申请人姓名" />
+                    <select aria-label="工装类别" value={draftType} onChange={event => setDraftType(event.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-sky-500 focus:ring-1 focus:ring-sky-500">
+                      <option value="">全部类别</option>
+                      {TYPES.map(type => <option key={type} value={type}>{TYPE_NAMES[type]} · {type}</option>)}
+                    </select>
+                  </div>
+                  <div className="flex justify-end">
+                    <Button onClick={applyFilter} className="w-full sm:w-auto">查询</Button>
+                  </div>
                 </div>
-                <Button onClick={applyFilter}>查询</Button>
 
                 {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
                 {loading ? <div className="text-center py-10 text-muted-foreground">加载中...</div> :
