@@ -41,7 +41,7 @@ function similarity(left, right) {
 
 function findSimilarDocumentNames(db, value, scope, maxResults = 3) {
   const requested = normalizeName(value);
-  if (!requested || !scope?.category || typeof scope.projectCode !== 'string') return [];
+  if (!requested || typeof scope?.projectCode !== 'string' || (scope.source === 'fixture' && !scope.category)) return [];
   const candidates = scope.source === 'fixture'
     ? db.prepare(`
       SELECT r.document_name,
@@ -53,8 +53,8 @@ function findSimilarDocumentNames(db, value, scope, maxResults = 3) {
     `).all(scope.category, scope.projectCode)
     : db.prepare(`
       SELECT document_name, full_number FROM applications
-      WHERE category = ? AND project_code = ? AND document_name IS NOT NULL AND TRIM(document_name) != ''
-    `).all(scope.category, scope.projectCode);
+      WHERE project_code = ? AND document_name IS NOT NULL AND TRIM(document_name) != ''
+    `).all(scope.projectCode);
   return candidates.map(candidate => ({
     ...candidate,
     score: similarity(requested, normalizeName(candidate.document_name)),

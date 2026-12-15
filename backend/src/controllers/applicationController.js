@@ -338,20 +338,20 @@ async function createApplication(req, res) {
       }
     }
 
-    // 文档名称只在同一类别、同一项目内查重。
+    // 技术文件文档名称在同一项目内查重，不区分文件类别。
     if (!forceCreate && category && document_name) {
       const sameProject = db.prepare(`
         SELECT full_number, document_name FROM applications
-        WHERE project_code = ? AND category = ? AND LOWER(document_name) = LOWER(?)
+        WHERE project_code = ? AND LOWER(document_name) = LOWER(?)
         ORDER BY id DESC LIMIT 1
-      `).get(finalProjectCode, finalCategory, document_name);
+      `).get(finalProjectCode, document_name);
       if (sameProject) {
         return errorResponse(res, 409, EXACT_CONFLICT_MESSAGE, {
           conflict: true, matches: [sameProject], existing: sameProject,
         });
       }
       const matches = findSimilarDocumentNames(db, document_name, {
-        source: 'technical', category: finalCategory, projectCode: finalProjectCode,
+        source: 'technical', projectCode: finalProjectCode,
       });
       if (matches.length) {
         const exact = matches.find(match => normalizeName(match.document_name) === normalizeName(document_name));

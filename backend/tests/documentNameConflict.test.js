@@ -59,6 +59,29 @@ describe('技术文件与工装治具文档名称查重', () => {
     expect(confirmed.body.data.full_number).not.toBe(first.body.data.full_number);
   });
 
+  test('同项目跨技术文件类别的同名和相似名称均提示，其他项目可使用同名', async () => {
+    const first = await technical(app, '产品需求规格说明书', '192.0.2.20');
+    expect(first.status).toBe(200);
+
+    const exact = await technical(app, '产品需求规格说明书', '192.0.2.21', { category: 'DHF' });
+    expect(exact.status).toBe(409);
+    expect(exact.body.message).toBe('当前项目已存在同名文件');
+    expect(exact.body.error.matches).toEqual([{
+      document_name: '产品需求规格说明书', full_number: first.body.data.full_number,
+    }]);
+
+    const similar = await technical(app, '产品需求规格说明书修订版', '192.0.2.22', { category: 'BOM' });
+    expect(similar.status).toBe(409);
+    expect(similar.body.message).toBe('系统中已存在类似文档名称，请确认是否仍要取号');
+    expect(similar.body.error.matches[0].full_number).toBe(first.body.data.full_number);
+    expect(db.prepare('SELECT COUNT(*) AS count FROM applications').get().count).toBe(1);
+
+    const otherProject = await technical(app, '产品需求规格说明书', '192.0.2.23', { category: 'DHF', project_code: 'CM' });
+    expect(otherProject.status).toBe(200);
+    const confirmed = await technical(app, '产品需求规格说明书', '192.0.2.21', { category: 'DHF', confirmDuplicate: true });
+    expect(confirmed.status).toBe(200);
+  });
+
   test('同类别同项目的工装相似名称先提示，不消耗验证码，确认后保存名称并可搜索导出', async () => {
     const existing = await fixture(app, 'FT-CM 校准治具');
     expect(existing.status).toBe(200);
@@ -82,7 +105,7 @@ describe('技术文件与工装治具文档名称查重', () => {
     expect(exported.text).toContain('"ft cm校准治具"');
   });
 
-  test('不同类别或不同项目的相同名称不会触发查重', async () => {
+  test('工装与技术文件分别查重，技术文件同项目跨类别查重', async () => {
     const fixtureQci = await fixture(app, '输液泵定位治具');
     expect(fixtureQci.status).toBe(200);
     const technicalQci = await technical(app, '输液泵定位治具', '192.0.2.4');
@@ -92,7 +115,8 @@ describe('技术文件与工装治具文档名称查重', () => {
     const fixtureCm = await fixture(app, '输液泵定位治具', { project_code: 'CM' });
     expect(fixtureCm.status).toBe(200);
     const technicalBom = await technical(app, '输液泵定位治具', '192.0.2.5', { category: 'BOM' });
-    expect(technicalBom.status).toBe(200);
+    expect(technicalBom.status).toBe(409);
+    expect(technicalBom.body.error.matches[0].full_number).toBe(technicalQci.body.data.full_number);
     const technicalCm = await technical(app, '输液泵定位治具', '192.0.2.6', { project_code: 'CM' });
     expect(technicalCm.status).toBe(200);
     expect(cap.validateToken).toHaveBeenCalledTimes(3);
