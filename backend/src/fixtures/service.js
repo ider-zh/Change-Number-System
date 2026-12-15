@@ -243,6 +243,24 @@ function listRequests(db, query = {}, includeNumberEntries = false) {
   };
 }
 
+function updateRequestNames(db, requestId, input) {
+  const id = Number(requestId);
+  if (!Number.isInteger(id) || id < 1) throw new FixtureInputError('申请记录编号无效');
+  const documentName = typeof input.document_name === 'string' ? input.document_name.trim() : '';
+  const label = typeof input.label === 'string' ? input.label.trim() : '';
+  if (!documentName || documentName.length > 150) throw new FixtureInputError('请填写 1–150 字的工装治具名称');
+  if (label.length > 100) throw new FixtureInputError('种类名称不能超过 100 字');
+  return db.transaction(() => {
+    const record = db.prepare(`SELECT r.id, r.kind_id, k.type_code, k.project_code
+      FROM fixture_requests r JOIN fixture_kinds k ON k.id = r.kind_id
+      WHERE r.id = ? AND EXISTS (SELECT 1 FROM fixture_numbers n WHERE n.request_id = r.id AND n.deleted_at IS NULL)`).get(id);
+    if (!record) throw new FixtureInputError('未找到已取号的工装申请记录', 404);
+    db.prepare('UPDATE fixture_requests SET document_name = ? WHERE id = ?').run(documentName, id);
+    db.prepare('UPDATE fixture_kinds SET label = ? WHERE id = ?').run(label, record.kind_id);
+    return { id, document_name: documentName, label };
+  }).immediate();
+}
+
 function getRequestStats(db) {
   return db.prepare(`
     SELECT strftime('%Y-%m', r.created_at) AS month, k.type_code,
@@ -265,7 +283,7 @@ function exportRequestsCSV(db) {
     WHERE EXISTS (SELECT 1 FROM fixture_numbers n WHERE n.request_id = r.id AND n.deleted_at IS NULL)
     ORDER BY r.id DESC
   `).all();
-  const headers = ['申请ID', '申请人', '文档名称', '类型代码', '项目代号', '种类编号', '种类名称', '申请数量', '发放编号', '申请时间'];
+  const headers = ['申请ID', '申请人', '工装治具名称', '类型代码', '项目代号', '种类编号', '种类名称', '申请数量', '发放编号', '申请时间'];
   const escapeCell = value => {
     const text = String(value ?? '');
     // 避免 Excel 将用户输入的申请人或种类名称作为公式执行。
@@ -328,4 +346,4 @@ function listDeletionLogs(db, query = {}) {
   return { data, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) || 1 } };
 }
 
-module.exports = { FixtureInputError, resolveFixtureDocumentScope, listKinds, issueNumbers, listRequests, getRequestStats, exportRequestsCSV, deleteFixtureNumber, listDeletionLogs };
+module.exports = { FixtureInputError, resolveFixtureDocumentScope, listKinds, issueNumbers, listRequests, updateRequestNames, getRequestStats, exportRequestsCSV, deleteFixtureNumber, listDeletionLogs };

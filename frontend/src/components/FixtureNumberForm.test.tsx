@@ -24,7 +24,7 @@ describe('工装治具取号表单', () => {
     vi.mocked(fixtureAPI.issue).mockResolvedValue({ data: { base_number: 'FT-QCI-01', numbers: ['FT-QCI-01-01', 'FT-QCI-01-02'] } });
   });
 
-  const fillDocumentName = () => fireEvent.change(screen.getByPlaceholderText('请输入文档名称'), { target: { value: '定位治具装配图' } });
+  const fillDocumentName = () => fireEvent.change(screen.getByPlaceholderText('请输入工装治具名称'), { target: { value: '定位治具装配图' } });
 
   it('多套申请会自动启用数量流水号并展示所有结果', async () => {
     render(<FixtureNumberForm />);
@@ -134,12 +134,12 @@ describe('工装治具取号表单', () => {
     });
     render(<FixtureNumberForm />);
     fireEvent.change(screen.getByPlaceholderText('请输入姓名'), { target: { value: '张三' } });
-    fireEvent.change(screen.getByPlaceholderText('请输入文档名称'), { target: { value: '定位治具装配图纸' } });
+    fireEvent.change(screen.getByPlaceholderText('请输入工装治具名称'), { target: { value: '定位治具装配图纸' } });
     fireEvent.click(screen.getByLabelText('特殊类别，不需要选择项目代号'));
     fireEvent.click(screen.getByRole('button', { name: '完成验证' }));
     fireEvent.click(screen.getByRole('button', { name: /提交申请/ }));
 
-    expect(await screen.findByRole('dialog', { name: '发现相似文档名称' })).toHaveTextContent('QTD-QCI-0001');
+    expect(await screen.findByRole('dialog', { name: '发现相似工装治具名称' })).toHaveTextContent('QTD-QCI-0001');
     fireEvent.click(screen.getByRole('button', { name: '仍要取号' }));
     await waitFor(() => expect(fixtureAPI.issue).toHaveBeenCalledTimes(2));
     expect(vi.mocked(fixtureAPI.issue).mock.calls[1][0]).toMatchObject({
@@ -162,7 +162,8 @@ describe('工装治具取号表单', () => {
     fireEvent.click(screen.getByRole('button', { name: '完成验证' }));
     fireEvent.click(screen.getByRole('button', { name: /提交申请/ }));
 
-    expect(await screen.findByRole('dialog', { name: '发现相似文档名称' })).toHaveTextContent('QTD-QCI-0001');
+    expect(await screen.findByRole('dialog', { name: '发现相似工装治具名称' })).toHaveTextContent('QTD-QCI-0001');
+    expect(screen.getByRole('button', { name: '不再取号' })).toHaveFocus();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '不再取号' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

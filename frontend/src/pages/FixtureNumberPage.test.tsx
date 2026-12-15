@@ -6,7 +6,7 @@ import { fixtureAPI } from '../services';
 
 vi.mock('../components/Layout', () => ({ Layout: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 vi.mock('../components/FixtureNumberForm', () => ({ FixtureNumberForm: () => <div>申请表单</div> }));
-vi.mock('../services', () => ({ fixtureAPI: { getRequests: vi.fn(), getStats: vi.fn(), exportCSV: vi.fn() } }));
+vi.mock('../services', () => ({ fixtureAPI: { getRequests: vi.fn(), getStats: vi.fn(), exportCSV: vi.fn(), updateRequest: vi.fn() } }));
 
 describe('工装治具申请记录', () => {
   beforeEach(() => {
@@ -17,6 +17,7 @@ describe('工装治具申请记录', () => {
     } });
     vi.mocked(fixtureAPI.getStats).mockResolvedValue({ data: [] });
     vi.mocked(fixtureAPI.exportCSV).mockResolvedValue(undefined);
+    vi.mocked(fixtureAPI.updateRequest).mockResolvedValue({ data: {} });
   });
 
   it('管理员登录后可以导出记录', async () => {
@@ -59,5 +60,20 @@ describe('工装治具申请记录', () => {
       expect(calls.at(-1)?.[0]).toMatchObject({ project_code: 'qci', applicant_name: '张', type_code: 'FT' });
       expect(calls.at(-1)?.[0]).not.toHaveProperty('search');
     });
+  });
+
+  it('修改已取号记录并保存到接口，成功后刷新列表', async () => {
+    vi.mocked(fixtureAPI.getRequests).mockResolvedValue({ data: {
+      data: [{ id: 7, applicant_name: '张三', document_name: '旧治具', label: '旧种类', type_code: 'FT', project_code: 'QCI', base_number: 'FT-QCI-01', quantity: 1, numbers: ['FT-QCI-01-01'], created_at: '2026-11-01 08:00:00' }],
+      pagination: { page: 1, limit: 8, total: 1, totalPages: 1 },
+    } });
+    render(<FixtureNumberPage />);
+    fireEvent.click(await screen.findByRole('button', { name: '修改' }));
+    expect(screen.getByText(/该种类的所有申请记录会同步显示新名称/)).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox', { name: /工装治具名称/ }), { target: { value: '新治具' } });
+    fireEvent.change(screen.getByRole('textbox', { name: '种类名称' }), { target: { value: '新种类' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存修改' }));
+    await waitFor(() => expect(fixtureAPI.updateRequest).toHaveBeenCalledWith(7, { document_name: '新治具', label: '新种类' }));
+    await waitFor(() => expect(fixtureAPI.getRequests).toHaveBeenCalledTimes(2));
   });
 });

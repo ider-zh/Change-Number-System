@@ -3,7 +3,7 @@ const { getDatabase } = require('../db/connection');
 const { successResponse, errorResponse } = require('../middlewares/response');
 const { authMiddleware, superAdminMiddleware } = require('../middlewares/auth');
 const { CONFLICT_MESSAGE, EXACT_CONFLICT_MESSAGE, normalizeName, findSimilarDocumentNames } = require('../utils/documentNameConflict');
-const { FixtureInputError, resolveFixtureDocumentScope, listKinds, issueNumbers, listRequests, getRequestStats, exportRequestsCSV, deleteFixtureNumber, listDeletionLogs } = require('./service');
+const { FixtureInputError, resolveFixtureDocumentScope, listKinds, issueNumbers, listRequests, updateRequestNames, getRequestStats, exportRequestsCSV, deleteFixtureNumber, listDeletionLogs } = require('./service');
 
 const router = express.Router();
 
@@ -23,6 +23,36 @@ router.get('/requests', (req, res) => {
     if (error instanceof FixtureInputError) return errorResponse(res, error.status, error.message);
     console.error('List fixture requests error:', error);
     return errorResponse(res, 500, '获取工装申请记录失败');
+  }
+});
+
+router.put('/requests/:id', (req, res) => {
+  try {
+    const db = getDatabase();
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id < 1) throw new FixtureInputError('申请记录编号无效');
+    const record = db.prepare(`SELECT r.id, r.document_name, k.type_code, k.project_code FROM fixture_requests r
+      JOIN fixture_kinds k ON k.id = r.kind_id WHERE r.id = ?
+      AND EXISTS (SELECT 1 FROM fixture_numbers n WHERE n.request_id = r.id AND n.deleted_at IS NULL)`).get(id);
+    if (!record) throw new FixtureInputError('未找到已取号的工装申请记录', 404);
+    const documentName = typeof req.body?.document_name === 'string' ? req.body.document_name.trim() : '';
+    if (!documentName || documentName.length > 150) throw new FixtureInputError('请填写 1–150 字的工装治具名称');
+    if (req.body.confirmDuplicate !== true && normalizeName(documentName) !== normalizeName(record.document_name)) {
+      const matches = findSimilarDocumentNames(db, documentName, {
+        source: 'fixture', category: record.type_code, projectCode: record.project_code, excludeRequestId: id,
+      });
+      if (matches.length) {
+        const exact = matches.find(match => normalizeName(match.document_name) === normalizeName(documentName));
+        return errorResponse(res, 409, exact ? EXACT_CONFLICT_MESSAGE : CONFLICT_MESSAGE, {
+          conflict: true, matches: exact ? [exact] : matches,
+        });
+      }
+    }
+    return successResponse(res, updateRequestNames(db, id, req.body), '修改成功');
+  } catch (error) {
+    if (error instanceof FixtureInputError) return errorResponse(res, error.status, error.message);
+    console.error('Update fixture request error:', error);
+    return errorResponse(res, 500, '修改工装申请记录失败');
   }
 });
 
@@ -81,7 +111,7 @@ router.post('/issue', async (req, res) => {
   try {
     const documentName = typeof req.body?.document_name === 'string' ? req.body.document_name.trim() : '';
     if (!documentName || documentName.length > 150) {
-      return errorResponse(res, 400, '请填写 1–150 字的文档名称');
+      return errorResponse(res, 400, '请填写 1–150 字的工装治具名称');
     }
     const db = getDatabase();
     const scope = resolveFixtureDocumentScope(db, req.body);

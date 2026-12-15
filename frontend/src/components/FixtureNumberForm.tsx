@@ -110,7 +110,7 @@ export function FixtureNumberForm({ onApplicationSubmitted }: Props) {
     if (mode === 'existing') return;
     setError('');
     setNumbers([]);
-    if (!documentName.trim()) { setError('请填写文档名称'); return; }
+    if (!documentName.trim()) { setError('请填写工装治具名称'); return; }
     if (mode === 'new' && !specialCategory && !projectCode) { setError('请选择项目代号'); return; }
     if (mode === 'replica' && !replicaBaseNumber.trim()) { setError('请输入复刻的种类编号'); return; }
     if (!capToken) { setError('请完成人机验证'); return; }
@@ -177,8 +177,8 @@ export function FixtureNumberForm({ onApplicationSubmitted }: Props) {
               <label className={labelClass}>👤 申请人姓名 <span className="text-destructive">*</span>
                 <input className={inputClass} value={applicant} onChange={event => setApplicant(event.target.value)} maxLength={100} required placeholder="请输入姓名" />
               </label>
-              <label className={labelClass}>📝 文档名称 <span className="text-destructive">*</span>
-                <input className={inputClass} value={documentName} onChange={event => setDocumentName(event.target.value)} maxLength={150} required placeholder="请输入文档名称" />
+              <label className={labelClass}>📝 工装治具名称 <span className="text-destructive">*</span>
+                <input className={inputClass} value={documentName} onChange={event => setDocumentName(event.target.value)} maxLength={150} required placeholder="请输入工装治具名称" />
               </label>
             </div>
           )}
@@ -302,19 +302,19 @@ export function FixtureNumberForm({ onApplicationSubmitted }: Props) {
           onClick={event => event.stopPropagation()}>
           <div className="flex items-center gap-3 border-b border-amber-100 bg-amber-50 px-6 py-4">
             <span className="text-2xl">⚠️</span>
-            <h3 id="fixture-duplicate-title" className="text-lg font-bold text-slate-900">{dupConflict.message === '当前项目已存在同名文件' ? dupConflict.message : '发现相似文档名称'}</h3>
+            <h3 id="fixture-duplicate-title" className="text-lg font-bold text-slate-900">{dupConflict.message === '当前项目已存在同名文件' ? '当前项目已存在同名工装治具' : '发现相似工装治具名称'}</h3>
           </div>
           <div className="space-y-3 p-6 text-sm text-slate-700">
-            <p>{dupConflict.message === '当前项目已存在同名文件' ? '系统中已有以下同名记录，请确认是否仍要取号。' : dupConflict.message}</p>
+            <p>{dupConflict.message === '当前项目已存在同名文件' ? '系统中已有以下同名记录，请确认是否仍要取号。' : '系统中已有相似工装治具名称，请确认是否仍要取号。'}</p>
             {dupConflict.matches.map(match => <div key={match.full_number} className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2">
               <div className="font-medium">{match.document_name}</div>
               <div className="mt-0.5 font-mono text-xs text-slate-500">{match.full_number}</div>
             </div>)}
           </div>
           <div className="flex justify-end gap-3 border-t border-slate-100 bg-slate-50 px-6 py-4">
-            <button type="button" onClick={() => { setDupConflict(null); setPendingPayload(null); }} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-white">不再取号</button>
+            <button type="button" autoFocus onClick={() => { setDupConflict(null); setPendingPayload(null); }} className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-sky-700">不再取号</button>
             <button type="button" onClick={() => { const payload = pendingPayload; setDupConflict(null); setPendingPayload(null); if (payload) void submitIssue({ ...payload, confirmDuplicate: true }); }}
-              className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700">仍要取号</button>
+              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-white">仍要取号</button>
           </div>
         </div>
       </div>

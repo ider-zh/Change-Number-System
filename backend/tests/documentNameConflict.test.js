@@ -101,17 +101,18 @@ describe('技术文件与工装治具文档名称查重', () => {
     const exported = await request(app).get('/api/fixtures/export')
       .set('Authorization', `Bearer ${generateAdminToken()}`);
     expect(exported.status).toBe(200);
-    expect(exported.text).toContain('"文档名称"');
+    expect(exported.text).toContain('"工装治具名称"');
     expect(exported.text).toContain('"ft cm校准治具"');
   });
 
-  test('工装与技术文件分别查重，技术文件同项目跨类别查重', async () => {
+  test('工装与技术文件分别查重，双方都在同项目跨类别查重', async () => {
     const fixtureQci = await fixture(app, '输液泵定位治具');
     expect(fixtureQci.status).toBe(200);
     const technicalQci = await technical(app, '输液泵定位治具', '192.0.2.4');
     expect(technicalQci.status).toBe(200);
     const fixtureAm = await fixture(app, '输液泵定位治具', { type_code: 'AM' });
-    expect(fixtureAm.status).toBe(200);
+    expect(fixtureAm.status).toBe(409);
+    expect(fixtureAm.body.error.matches[0].full_number).toBe(fixtureQci.body.data.numbers[0]);
     const fixtureCm = await fixture(app, '输液泵定位治具', { project_code: 'CM' });
     expect(fixtureCm.status).toBe(200);
     const technicalBom = await technical(app, '输液泵定位治具', '192.0.2.5', { category: 'BOM' });
@@ -119,7 +120,7 @@ describe('技术文件与工装治具文档名称查重', () => {
     expect(technicalBom.body.error.matches[0].full_number).toBe(technicalQci.body.data.full_number);
     const technicalCm = await technical(app, '输液泵定位治具', '192.0.2.6', { project_code: 'CM' });
     expect(technicalCm.status).toBe(200);
-    expect(cap.validateToken).toHaveBeenCalledTimes(3);
+    expect(cap.validateToken).toHaveBeenCalledTimes(2);
   });
 
   test('复刻种类按原种类的类别和项目查重', async () => {

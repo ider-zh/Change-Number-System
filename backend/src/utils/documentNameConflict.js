@@ -48,9 +48,10 @@ function findSimilarDocumentNames(db, value, scope, maxResults = 3) {
         (SELECT n.full_number FROM fixture_numbers n
          WHERE n.request_id = r.id AND n.deleted_at IS NULL ORDER BY n.id LIMIT 1) AS full_number
       FROM fixture_requests r JOIN fixture_kinds k ON k.id = r.kind_id
-      WHERE k.type_code = ? AND k.project_code = ? AND TRIM(r.document_name) != ''
+      WHERE k.project_code = ? AND (? != '' OR k.type_code = ?)
+        AND r.id != ? AND TRIM(r.document_name) != ''
         AND EXISTS (SELECT 1 FROM fixture_numbers n WHERE n.request_id = r.id AND n.deleted_at IS NULL)
-    `).all(scope.category, scope.projectCode)
+    `).all(scope.projectCode, scope.projectCode, scope.category, scope.excludeRequestId || 0)
     : db.prepare(`
       SELECT document_name, full_number FROM applications
       WHERE project_code = ? AND document_name IS NOT NULL AND TRIM(document_name) != ''

@@ -175,6 +175,8 @@ export const fixtureAPI = {
   getKinds: (search = '') => api.get('/fixtures/kinds', { params: { search } }),
   getRequests: (params: { page?: number; limit?: number; month?: string; type_code?: string; project_code?: string; applicant_name?: string; search?: string } = {}) =>
     api.get('/fixtures/requests', { params }),
+  updateRequest: (id: number, data: { document_name: string; label: string; confirmDuplicate?: boolean }) =>
+    api.put(`/fixtures/requests/${id}`, data),
   getStats: () => api.get('/fixtures/stats'),
   getAdminRequests: (params: { page?: number; limit?: number; type_code?: string; search?: string } = {}) =>
     api.get('/fixtures/admin/requests', { params }),

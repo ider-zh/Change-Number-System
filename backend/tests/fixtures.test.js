@@ -20,6 +20,36 @@ describe('工装治具取号', () => {
 
   afterEach(() => close());
 
+  test('已取号记录可修改名称和种类名称，并同步更新同种类记录', async () => {
+    const first = issueNumbers(db, { mode: 'new', applicant_name: '张三', type_code: 'FT', project_code: 'QCI', label: '旧种类', quantity: 1, document_name: '旧治具' });
+    const second = issueNumbers(db, { mode: 'replica', applicant_name: '李四', base_number: first.base_number, quantity: 1, document_name: '另一个治具' });
+    const response = await request(app).put(`/api/fixtures/requests/${first.request_id}`).send({ document_name: '新治具', label: '新种类' });
+    expect(response.status).toBe(200);
+    expect(response.body.data).toMatchObject({ document_name: '新治具', label: '新种类' });
+    const rows = (await request(app).get('/api/fixtures/requests')).body.data.data;
+    expect(rows.find(row => row.id === first.request_id)).toMatchObject({ document_name: '新治具', label: '新种类', numbers: first.numbers });
+    expect(rows.find(row => row.id === second.request_id)).toMatchObject({ document_name: '另一个治具', label: '新种类', numbers: second.numbers });
+    expect(db.prepare('SELECT document_name FROM fixture_requests WHERE id = ?').get(first.request_id).document_name).toBe('新治具');
+    expect(db.prepare('SELECT label FROM fixture_kinds WHERE base_number = ?').get(first.base_number).label).toBe('新种类');
+  });
+
+  test('修改名称时跨类别查重，排除自身，确认后才保存', async () => {
+    const ft = issueNumbers(db, { mode: 'new', applicant_name: '张三', type_code: 'FT', project_code: 'QCI', quantity: 1, document_name: '定位治具' });
+    const am = issueNumbers(db, { mode: 'new', applicant_name: '李四', type_code: 'AM', project_code: 'QCI', quantity: 1, document_name: '其他辅料' });
+    const self = await request(app).put(`/api/fixtures/requests/${ft.request_id}`).send({ document_name: '定位治具', label: '新标签' });
+    expect(self.status).toBe(200);
+    const conflict = await request(app).put(`/api/fixtures/requests/${am.request_id}`).send({ document_name: '定位治具', label: '辅料标签' });
+    expect(conflict.status).toBe(409);
+    expect(conflict.body.error.matches[0].full_number).toBe(ft.numbers[0]);
+    expect(db.prepare('SELECT document_name FROM fixture_requests WHERE id = ?').get(am.request_id).document_name).toBe('其他辅料');
+    const confirmed = await request(app).put(`/api/fixtures/requests/${am.request_id}`).send({ document_name: '定位治具', label: '辅料标签', confirmDuplicate: true });
+    expect(confirmed.status).toBe(200);
+    expect(db.prepare('SELECT document_name FROM fixture_requests WHERE id = ?').get(am.request_id).document_name).toBe('定位治具');
+    const labelOnly = await request(app).put(`/api/fixtures/requests/${am.request_id}`).send({ document_name: '定位治具', label: '新辅料标签' });
+    expect(labelOnly.status).toBe(200);
+    expect((await request(app).put('/api/fixtures/requests/99999').send({ document_name: '不存在', label: '' })).status).toBe(404);
+  });
+
   test('全新种类按申请数量发放，已有种类从历史最大数量流水号继续', async () => {
     const first = await request(app).post('/api/fixtures/issue').send({
       mode: 'new', applicant_name: '张三', type_code: 'FT', project_code: 'QCI-ABC',
