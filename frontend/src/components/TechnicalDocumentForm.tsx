@@ -471,8 +471,10 @@ export function TechnicalDocumentForm({ onApplicationSubmitted }: TechnicalDocum
             </div>)}
           </div>
           <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-3">
-            <Button variant="outline" onClick={() => { setDupConflict(null); setPendingPayload(null); }}>不再取号</Button>
+            <Button autoFocus className="min-w-24 font-semibold shadow-sm" onClick={() => { setDupConflict(null); setPendingPayload(null); }}>不再取号</Button>
             <Button
+              variant="outline"
+              className="min-w-24 text-slate-600"
               onClick={() => {
                 const p = pendingPayload;
                 setDupConflict(null);
